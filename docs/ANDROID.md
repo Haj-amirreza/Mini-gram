@@ -14,11 +14,17 @@ The output is dist/Mini-Gram.apk, package org.minigram.archive, min SDK 26. The 
 
 The Offline APK workflow runs equivalent checks. Its artifacts are preview builds signed independently of the locally delivered file. Use bash test/android-smoke.sh on a single test emulator free of prior builds. It installs the APK, launches the activity, inspects the UI and reopens it.
 
+## Public source, version 0.2
+
+This APK declares INTERNET and disables cleartext traffic. The public manifest action accepts a Drive sharing URL or Drive ID. Downloads go to the Google Drive user-content host over HTTPS. The app does not accept arbitrary network hosts. Select a listed month to download or choose its ZIP in the system picker. The app stores the validated manifest and the last installed revision, digest, size and coverage per month. No background polling. When Google does not permit public download, use the system picker.
+
+For a personal build only, MINIGRAM_SOURCE may contain a public Drive manifest ID when running build-offline.sh or single-html.py. The ID will be visible to anyone with that artifact. Do not publish a personalized artifact or include credentials. The public default build uses an empty source field.
+
 ## Account and files
 
 Open Add. Choose a ZIP or manifest.json in Android’s system document picker. Select the Drive provider and account in the picker, if available. The folder shortcut opens the user-specified folder externally. It grants Mini Gram no directory access. If Drive is not installed or the folder is not available in the picker, save the file in Downloads and select it there.
 
-Pick the manifest before the ZIP or select both in the same batch. A validated catalog is saved locally. Select a month and then choose its exact Telegram-YYYY-MM.zip name. The system can also return multiple files. The app verifies size and SHA-256 against the catalog, retains partial transfers and skips verified months. Resume by reselecting the same file after a restart. A provider may have already downloaded or repeated bytes when serving the stream. This workflow does not guarantee HTTP Range at the Drive provider. No background synchronization, password capture, Drive token, Telegram login or INTERNET permission. No directory-wide read permission. Import an updated manifest manually to see revisions.
+Pick the manifest before the ZIP or select both in the same batch. A validated catalog is saved locally. Select a month and then choose its exact Telegram-YYYY-MM.zip name. The system can also return multiple files. The app verifies size and SHA-256 against the catalog, retains partial transfers and skips verified months. Resume by reselecting the same file after a restart. A provider may have already downloaded or repeated bytes when serving the stream. This workflow does not guarantee HTTP Range at the Drive provider. No background synchronization, password capture, Drive token or Telegram login. No directory-wide read permission. Import an updated manifest manually to see revisions.
 
 Without a catalog, raw JSON, JSONL and ZIP still use message IDs and content hashes. There is no independent expected hash or completeness guarantee. Use trusted archives. The SQLite database, media and catalog are in app-private storage without additional application-level encryption. External viewers explicitly selected for a document receive read access to that one content URI.
 

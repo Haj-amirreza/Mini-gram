@@ -1,6 +1,6 @@
 # Mini Gram
 
-آرشیو محلی غیررسمی با دو مسیر اجرا. برای وضعیت واقعی ساخت و محدودیت‌ها [گزارش تست](STATUS.md) را ببینید.
+آرشیو محلی غیررسمی با دو مسیر اجرا. در نسخهٔ ۰٫۲ می‌توانید پیوند عمومی manifest.json را وارد و ماه‌ها را جداگانه دریافت کنید. اگر دسترسی مستقیم مرورگر به Drive مسدود بود، از فایل‌های دانلودشده استفاده کنید. برای وضعیت واقعی ساخت و محدودیت‌ها [گزارش تست](STATUS.md) را ببینید.
 
 - [ساخت و دانلود APK آزمایشی](https://github.com/Haj-amirreza/Mini-gram/actions/workflows/offline.yml) از قسمت Artifacts با ورود به GitHub. امضای هر ساخت جداست.
 - [اجرای وب](https://haj-amirreza.github.io/Mini-gram/) و [دانلود HTML مستقل](https://github.com/Haj-amirreza/Mini-gram/raw/refs/heads/main/dist/Mini-Gram.html)

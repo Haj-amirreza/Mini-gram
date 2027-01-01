@@ -30,13 +30,18 @@ jobs:
           df -h .
       - name: Android SDK
         run: $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;27.2.12479018' 'cmake;3.22.1'
+      - name: Compile archive against upstream UI and merge manifest
+        working-directory: tg
+        run: |
+          bash gradlew :TMessagesProj:compileDebugJavaWithJavac :TMessagesProj_AppStandalone:processAfatDebugMainManifest --max-workers=2 -PAPP_PACKAGE=org.minigram.nativeapp -Pandroid.injected.build.abi=arm64-v8a
+          df -h .
       - name: Assemble unsigned arm64 application without publishing
         working-directory: tg
         run: |
-          bash gradlew :TMessagesProj_AppStandalone:assembleAfatDebug --no-daemon --max-workers=2 -PAPP_PACKAGE=org.minigram.nativeapp -Pandroid.injected.build.abi=arm64-v8a
+          bash gradlew :TMessagesProj_AppStandalone:assembleAfatDebug --max-workers=2 -PAPP_PACKAGE=org.minigram.nativeapp -Pandroid.injected.build.abi=arm64-v8a
           apk=$(find TMessagesProj_AppStandalone/build/outputs/apk -name '*.apk' -print -quit)
           test -s "$apk"
           tool=$ANDROID_HOME/build-tools/36.0.0/aapt
           "$tool" dump badging "$apk" | grep "^package: name='org.minigram.nativeapp.web'"
           "$tool" dump permissions "$apk" >permissions.txt
-          ! grep -F android.permission.INTERNET permissions.txt
+          if grep -F android.permission.INTERNET permissions.txt; then exit 1; fi

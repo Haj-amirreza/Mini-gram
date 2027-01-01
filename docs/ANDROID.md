@@ -8,9 +8,9 @@ Use Linux with JDK 21, Android platform 36, build-tools 36.0.0, curl, zip and Op
 
     sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
     ./run.sh
-    ./build-offline.sh
+    ./build-offline.sh --preview
 
-The output is dist/Mini-Gram.apk, package org.minigram.archive, min SDK 26. The standalone Java build does not require the NDK or Google services. The script uses aapt2, javac, D8, zipalign and apksigner. It generates a fresh local preview signing key in a temporary directory for each build. APKs from different builds cannot be installed over one another. Keep source archives backed up, since uninstalling removes local data. Before any production updates configure persistent owner-controlled signing outside Git. There is no signing key in the repo.
+The output is dist/Mini-Gram.apk, package org.minigram.archive, min SDK 26. The standalone Java build does not require the NDK or Google services. The script uses aapt2, javac, D8, zipalign and apksigner. It generates a fresh local preview signing key in a temporary directory for each build. APKs from different builds cannot be installed over one another. Keep source archives backed up, since uninstalling removes local data. For the stable certificate use the separate instructions below. There is no signing key in the repo.
 
 The Offline APK workflow runs equivalent checks. Its artifacts are preview builds signed independently of the locally delivered file. Use bash test/android-smoke.sh on a single test emulator free of prior builds. It installs the APK, launches the activity, inspects the UI and reopens it.
 
@@ -39,3 +39,9 @@ Telegram Android 6121048fa20114a8a44534ffad0758a5587be63d, GPL v2 or later. The 
 Open the top-right menu on the channel list for themes and chat font size. Long-press a channel to change its folder, or a message to copy the text to the system clipboard. The folder tabs reflect both imported and manually assigned categories. Media tabs filter by filename extension within the current search, channel, folder and month. Back clears a media filter before leaving the conversation. The numeric label counts archived messages, with the preview taken from the highest message ID in the selection.
 
 The device smoke test runs at 1084×2392 with 420 dpi as an assumed logical density. For standalone invocation use a disposable emulator and set RUNNER_TEMP to a writable temporary directory. The test changes emulator resolution and density.
+
+## Stable Lite signing
+
+The default invocation of ./build-offline.sh (or --stable) uses an existing owner-only MINIGRAM_SIGNING_DIR outside the repository. It requires lite.p12 (alias lite) and a password file named password in that directory. Do not store either file in the checkout, build artifacts, a shared folder or CI. The script checks the SHA-256 fingerprint of the DER certificate against lite-cert.sha256 before signing and verifies it again in the APK. Missing or incorrect material stops the build. Stable output is dist/Mini-Gram-stable.apk. Never distribute a CI preview as a stable update.
+
+The first stable certificate differs from the original 0.3 preview. Back up the original archives before removing a preview. Android requires the same application ID, a compatible certificate and a non-decreasing version code for subsequent updates. Increase versionCode for each release. Local storage here is restricted to the workspace user. It cannot ensure recovery after workspace loss. A separately protected owner backup or managed signing service is needed for disaster recovery.

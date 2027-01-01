@@ -46,3 +46,19 @@ shutil.copy('native/res/drawable/icon.xml',res/'minigram_native_icon.xml')
 replace(manifest,'    <application','''    <uses-permission android:name="android.permission.INTERNET" tools:node="remove"/>
     <application''')
 replace(lib/'src/main/AndroidManifest.xml','android:allowBackup="true"','android:allowBackup="false"')
+# No account activation in this build. Do not initialize MTProto with a demo ID.
+loader = target.parent/'messenger/ApplicationLoader.java'
+section(loader, '        try {\n            connectivityManager =', '        try {\n            final IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_ON)')
+section(loader, '            MessagesController.getInstance(a);\n            if (a == 0)', '\n    }\n\n    public ApplicationLoader()', '        }\n        // No contacts, push, billing, downloads or widget prewarming.')
+connection = target.parent/'tgnet/ConnectionsManager.java'
+section(connection,'        connectionState = native_getConnectionState(currentAccount);\n        String deviceModel;', '\n    }\n\n    private String getRegId()', '        // Archive mode does not initialize an MTProto session.')
+buildvars = target.parent/'messenger/BuildVars.java'
+section(buildvars, '    public static int APP_ID ', '\n', '''    public static int unavailableAppId() {
+        throw new UnsupportedOperationException("Account access disabled in Mini Gram Native");
+    }''')
+section(buildvars, '    public static String APP_HASH ', '\n', '''    public static String unavailableAppHash() {
+        throw new UnsupportedOperationException("Account access disabled in Mini Gram Native");
+    }''')
+for name in ('messenger/FirebasePhoneNumberVerificationHelper.java','messenger/PasskeysController.java','ui/LoginActivity.java'):
+    p=target.parent/name
+    p.write_text(p.read_text().replace('BuildVars.APP_ID','BuildVars.unavailableAppId()').replace('BuildVars.APP_HASH','BuildVars.unavailableAppHash()'))

@@ -21,7 +21,7 @@ jobs:
       - name: Android platform and build tools
         run: $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
       - run: ./run.sh
-      - run: ./build-offline.sh
+      - run: ./build-offline.sh --preview
       - uses: actions/upload-artifact@v4
         with:
           name: Mini-Gram-preview

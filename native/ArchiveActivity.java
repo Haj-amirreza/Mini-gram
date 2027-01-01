@@ -156,7 +156,8 @@ public final class ArchiveActivity extends Activity implements Archive.DB {
         TextView theme=text(bar,"",16,barText,0);icon(theme,"msg_theme",barText);theme.setContentDescription("تم");click(theme,this::theme);
         action=text(bar,"افزودن",16,barText,0);icon(action,"msg_add",barText);click(action,this::sourceMenu);
         action.setOnLongClickListener(v->{if(!busy){queue.clear();action.setText("افزودن");status.setText("صف پاک شد");}return true;});
-        root.addView(bar,-1,dp(56));
+        bar.setElevation(dp(2));root.addView(bar,-1,dp(56));
+        root.setFocusableInTouchMode(true);root.requestFocus();
         search=new EditText(this);search.setSingleLine();search.setTextSize(16);search.setHint("جست‌وجوی محلی");
         search.setHintTextColor(MUTED);search.setTextColor(INK);search.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
         icon(search,"msg_search",MUTED);search.setBackground(bg(secondary,24));search.setPadding(dp(16),0,dp(16),0);
@@ -244,7 +245,7 @@ public final class ArchiveActivity extends Activity implements Archive.DB {
             }else{
                 TextBlockCell cell=new TextBlockCell(this);cell.setTextColor(INK);
                 cell.setText(r[0]+"\n"+r[1]+(r[2].isEmpty()?"":"\n"+(r[3].isEmpty()?"پیوست موجود نیست • ":"باز کردن • ")+new File(r[2]).getName()),false);
-                cell.setBackground(bg(bubble,14));
+                cell.setElevation(dp(1));cell.setBackground(bg(bubble,14));
                 if(!r[3].isEmpty())cell.setOnClickListener(v->open(r[3]));
                 LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.setMargins(dp(28),dp(6),dp(10),dp(2));rows.addView(cell,p);
             }
@@ -313,12 +314,62 @@ public final class ArchiveActivity extends Activity implements Archive.DB {
         try{startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(uri,getContentResolver().getType(uri)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));}
         catch(RuntimeException ex){Toast.makeText(this,"نمایشگر مناسب پیدا نشد",Toast.LENGTH_LONG).show();}
     }
+    private void publicDialog(){
+        EditText link=new EditText(this);
+        link.setSingleLine();
+        link.setHint("https://drive.google.com/file/d/…");
+        String previous=getPreferences(0).getString("source","");
+        if(previous.isEmpty())try(BufferedReader r=new BufferedReader(new InputStreamReader(getAssets().open("source.txt"),"UTF-8"))){
+            previous=r.readLine();
+        }catch(IOException ignored){}
+        link.setText(previous);
+        new AlertDialog.Builder(this).setTitle("پیوند عمومی manifest.json").setView(link)
+            .setPositiveButton("دریافت فهرست",(d,i)->{
+                String value=link.getText().toString().trim();
+                java.util.regex.Matcher m=java.util.regex.Pattern.compile("^(?:https://drive[.]google[.]com/file/d/)?([A-Za-z0-9_-]{10,160})(?:/view(?:[?].*)?)?$").matcher(value);
+                if(!m.matches()){Toast.makeText(this,"پیوند نامعتبر",Toast.LENGTH_LONG).show();return;}
+                fetchPublic(m.group(1),null);
+            }).setNegativeButton("لغو",null).show();
+    }
+    private String retryId,retryKey;
+    private void fetchPublic(String id,String key){
+        if(busy)return;
+        busy=true;archive.paused=false;
+        retryId=id;retryKey=key;
+        action.setText("توقف");status.setText("دریافت از Drive");
+        worker.execute(()->{
+            Months.PublicDrive source=new Months.PublicDrive();
+            try{
+                if(key==null){
+                    try(InputStream in=source.open(id,"manifest.json",0)){parseManifest(in);}
+                    getPreferences(0).edit().putString("source",id).apply();
+                }else catalog.sync(source,key,key);
+                runOnUiThread(()->{
+                    if(isDestroyed())return;
+                    busy=false;retryId=null;action.setText("افزودن");
+                    channel="";page=0;archive.folder="";archive.filterMonth=key==null?"":key;
+                    search.setText("");render();
+                    if(key==null)sourceMenu();
+                });
+            }catch(Exception e){
+                runOnUiThread(()->{
+                    if(isDestroyed())return;
+                    busy=false;action.setText("افزودن");status.setText("انتقال متوقف شد");
+                    new AlertDialog.Builder(this).setTitle("دریافت کامل نشد")
+                        .setMessage("دسترسی عمومی، اتصال و هش فایل را بررسی کنید. می‌توانید فایل را از حساب گوشی انتخاب کنید.")
+                        .setPositiveButton("ادامه",(d,i)->fetchPublic(retryId,retryKey))
+                        .setNeutralButton("انتخاب فایل",(d,i)->pick()).setNegativeButton("بستن",null).show();
+                });
+            }
+        });
+    }
     private void sourceMenu(){
         if(busy||!queue.isEmpty()){pick();return;}
         List<String> names=new ArrayList<>();
         List<String> keys=new ArrayList<>();
         names.add("انتخاب فایل از دستگاه یا Google Drive");
         names.add("انتخاب manifest.json از حساب خودتان");
+        names.add("افزودن یا به‌روزرسانی منبع عمومی");
         if(catalog!=null){
             for(String key:catalog.items.keySet()){
                 com.google.gson.JsonObject item=catalog.items.get(key);
@@ -339,19 +390,30 @@ public final class ArchiveActivity extends Activity implements Archive.DB {
             }else if(i==0)pick();
             else if(i==1){expected="manifest.json";pick();}
             else{
-                String key=keys.get(i-2);
+                if(i==2){publicDialog();return;}
+                String key=keys.get(i-3);
                 if(catalog.installed(key)){
                     archive.filterMonth=key;page=0;channel="";search.setText("");render();return;
                 }
                 expected=Archive.field(catalog.items.get(key),"file_name");
+                if(!Archive.field(catalog.items.get(key),"drive_file_id").isEmpty()){
+                    new AlertDialog.Builder(this).setTitle(label(key))
+                        .setMessage(expected+" • "+Archive.field(catalog.items.get(key),"size_bytes")+" بایت")
+                        .setPositiveButton("دانلود مستقیم",(x,n)->{expected="";fetchPublic("",key);})
+                        .setNeutralButton("انتخاب فایل",(x,n)->pick()).setNegativeButton("لغو",null).show();
+                    return;
+                }
                 new AlertDialog.Builder(this).setMessage("در انتخاب‌گر فایل، این بسته را از Drive یا دستگاه انتخاب کنید\n"+expected)
                     .setPositiveButton("انتخاب",(x,n)->pick()).setNegativeButton("لغو",(x,n)->expected="").show();
             }
         }).show();
     }
     private void readManifest(Uri uri)throws IOException{
+        try(InputStream in=getContentResolver().openInputStream(uri)){parseManifest(in);}
+    }
+    private void parseManifest(InputStream in)throws IOException{
         ByteArrayOutputStream bytes=new ByteArrayOutputStream();
-        try(InputStream in=getContentResolver().openInputStream(uri)){
+        {
             byte[] b=new byte[8192];
             for(int n;(n=in.read(b))!=-1;){
                 archive.check();

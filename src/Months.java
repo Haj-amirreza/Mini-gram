@@ -12,6 +12,34 @@ final class Months {
     final Archive archive;
     final Map<String,JsonObject> items=new TreeMap<>();
     interface Remote {InputStream open(String id,String name,long offset) throws IOException;}
+    static final class PublicDrive implements Remote {
+        public InputStream open(String id,String name,long offset)throws IOException{
+            if(!id.matches("[A-Za-z0-9_-]{10,160}"))throw new IOException("Invalid Drive identifier");
+            HttpURLConnection c=(HttpURLConnection)URI.create("https://drive.usercontent.google.com/download?id="+id+"&export=download&confirm=t").toURL().openConnection();
+            c.setInstanceFollowRedirects(false);
+            c.setUseCaches(false);
+            c.setConnectTimeout(15000);
+            c.setReadTimeout(45000);
+            c.setRequestProperty("Accept-Encoding","identity");
+            if(offset>0)c.setRequestProperty("Range","bytes="+offset+"-");
+            int code=c.getResponseCode();
+            if(code!=200 && code!=206 || String.valueOf(c.getContentType()).startsWith("text/html")){
+                c.disconnect();
+                throw new IOException("Drive HTTP "+code);
+            }
+            InputStream in=c.getInputStream();
+            if(offset>0 && code==200){
+                try{
+                    while(offset>0){
+                        long n=in.skip(offset);
+                        if(n==0){if(in.read()<0)throw new EOFException();n=1;}
+                        offset-=n;
+                    }
+                }catch(IOException e){in.close();throw e;}
+            }
+            return in;
+        }
+    }
     static final class Drive implements Remote {
         final String token;
         Drive(String token){this.token=token;}
@@ -53,7 +81,7 @@ final class Months {
             if(!key.matches("[0-9]{4}-[0-9]{2}") || !("Telegram-"+key+".zip").equals(Archive.field(m,"file_name"))
               || !Archive.field(m,"sha256").matches("[0-9a-f]{64}") || !Archive.field(m,"status").matches("partial|unknown|complete")
               || m.get("size_bytes").getAsLong()<=0 || m.get("size_bytes").getAsLong()>8589934592L
-              || m.get("revision").getAsLong()<0 || items.put(key,m)!=null) throw new IOException("Invalid month");
+              || !Archive.field(m,"revision").matches("([0-9]{1,18}|[0-9a-f]{64})") || items.put(key,m)!=null) throw new IOException("Invalid month");
         }
     }
     boolean installed(String key){

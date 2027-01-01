@@ -24,7 +24,7 @@ final class Archive {
         this.root = root;
         root.mkdirs();
         db.exec("CREATE TABLE IF NOT EXISTS folders(peer TEXT PRIMARY KEY,name TEXT)");
-        db.exec("CREATE TABLE IF NOT EXISTS installed(month TEXT PRIMARY KEY, sha TEXT, revision INTEGER, status TEXT, size INTEGER)");
+        db.exec("CREATE TABLE IF NOT EXISTS installed(month TEXT PRIMARY KEY, sha TEXT, revision TEXT, status TEXT, size INTEGER)");
         db.exec("CREATE TABLE IF NOT EXISTS messages(channel TEXT, mid INTEGER, title TEXT, category TEXT, body TEXT, path TEXT, month TEXT, PRIMARY KEY(channel,mid))");
         db.exec("CREATE VIRTUAL TABLE IF NOT EXISTS search USING fts4(body,tokenize=unicode61)");
         db.exec("CREATE TABLE IF NOT EXISTS manifest(source TEXT PRIMARY KEY, version INTEGER, hash TEXT, size INTEGER)");
@@ -124,6 +124,12 @@ final class Archive {
         headers.clear();
     }
     final List<JsonObject> headers=new ArrayList<>();
+    static String channelId(JsonObject h) {
+        String id=field(h,"channel_id","chat_id","id","username","channel");
+        if(!id.isEmpty())return id;
+        java.util.regex.Matcher m=java.util.regex.Pattern.compile("(?i)^https?://(?:www[.])?t[.]me/(?:s/)?([a-z0-9_]+)(?:[/?#].*)?$").matcher(field(h,"url"));
+        return m.matches()?"@"+m.group(1).toLowerCase(Locale.ROOT):"";
+    }
     void node(JsonReader in,String dir,int pass,int[] index) throws IOException {
         check();
         if (in.peek()==JsonToken.BEGIN_ARRAY) {
@@ -146,13 +152,13 @@ final class Archive {
                     JsonObject h=headers.get(index[0]++);
                     in.beginArray();
                     while(in.hasNext()) message(JsonParser.parseReader(in).getAsJsonObject(),
-                        field(h,"channel_id","chat_id","id","username","channel"),field(h,"name","title","channel_name","channel"),field(h,"category","folder"),dir);
+                        channelId(h),field(h,"name","title","channel_name","channel"),field(h,"category","folder"),dir);
                     in.endArray();
                 }
             } else if (Arrays.asList("chats","list","channels","left_chats").contains(key)) {
                 group=true;
                 node(in,dir,pass,index);
-            } else if (key.matches("id|message_id|channel_id|chat_id|channel|username|name|title|channel_name|category|folder|date|date_unixtime|timestamp|text|message|caption|file|photo|media_path|voice|document"))
+            } else if (key.matches("id|url|message_id|channel_id|chat_id|channel|username|name|title|channel_name|category|folder|date|date_unixtime|timestamp|text|message|caption|file|photo|media_path|voice|document"))
                 header.add(key,JsonParser.parseReader(in));
             else in.skipValue();
         }

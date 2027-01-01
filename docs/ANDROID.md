@@ -33,3 +33,9 @@ Long-press a channel to set a local folder. Leave the field empty to restore the
 ## Notices
 
 Telegram Android 6121048fa20114a8a44534ffad0758a5587be63d, GPL v2 or later. The files under native/assets are the original day, night, arctic and darkblue theme files. The five xxhdpi icons are unmodified Telegram resources. TextBlockCell is adapted from the original Android cell to use framework layout and colors. CubicBezierInterpolator omits the unused AndroidX-only preset. ArchiveActivity, Documents and the launcher icon are new. See [source audit](SOURCES.md) and the included GPL license. Gson 2.10.1 is Apache 2.0 licensed. The Android source package includes its license. Keep the corresponding source available with the APK.
+
+## Local controls in 0.3
+
+Open the top-right menu on the channel list for themes and chat font size. Long-press a channel to change its folder, or a message to copy the text to the system clipboard. The folder tabs reflect both imported and manually assigned categories. Media tabs filter by filename extension within the current search, channel, folder and month. Back clears a media filter before leaving the conversation. The numeric label counts archived messages, with the preview taken from the highest message ID in the selection.
+
+The device smoke test runs at 1084×2392 with 420 dpi as an assumed logical density. For standalone invocation use a disposable emulator and set RUNNER_TEMP to a writable temporary directory. The test changes emulator resolution and density.

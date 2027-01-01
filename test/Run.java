@@ -89,6 +89,13 @@ public class Run implements Archive.DB {
             a.removeMonth(jan);
             a.filterMonth="";
             assert a.list("","",0).size()==2 && !months.installed(jan);
+            String handle="{\"url\":\"https://t.me/s/Fixture_Channel\",\"name\":\"Sample\",\"messages\":[{\"id\":7,\"text\":\"fixture\",\"date\":\"2026-01-02T00:00:00+03:30\"}]}";
+            a.load("handle.json",data(handle));
+            assert a.list("@fixture_channel","fixture",0).size()==1;
+            String revision=Archive.hash(fixture);
+            Months hashed=new Months(a,data(manifest.replace("\"revision\":1","\"revision\":\""+revision+"\"")));
+            assert revision.equals(Archive.field(hashed.items.get(jan),"revision"));
+            System.out.println("PASS SHA revision and Telegram public-channel URL");
             System.out.println("PASS Tehran rollover, monthly manifest, partial transfer, resume, skip, filter and delete");
             System.out.println("PASS ZIP, Desktop, offline reopen, FTS, JSONL, edits, dedup, rollback, simulated timeout, pause/retry");
         }

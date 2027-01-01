@@ -66,8 +66,10 @@ with sync_playwright() as p:
         document.querySelector('#start').value=m.month
         document.querySelector('#end').value=m.month
     }""",x)
+    page.evaluate("document.querySelector('#oauth').open=true")
     page.click('#sync')
     page.wait_for_function("document.querySelector('#status').innerText.includes('۲ پیام')")
+    page.evaluate("document.querySelector('#oauth').open=true")
     page.click('#sync')
     page.wait_for_function("document.querySelector('#pause').hidden")
     assert attempts==['bytes=0-'+str(x['size_bytes']-1)],attempts

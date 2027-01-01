@@ -23,7 +23,7 @@ article b,a{color:#2879b7;display:block}img,audio{display:block;max-width:100%;m
 <main>
 <header><nav><button id="home" aria-label="بازگشت به کانال‌ها"><i>&#xe919;</i></button><strong id="title">آرشیو آفلاین</strong><button id="add" aria-label="افزودن آرشیو"><i>&#xe957;</i> افزودن</button></nav></header>
 <input hidden multiple type="file" id="files" accept=".zip,.json,.jsonl,.pdf,.jpg,.jpeg,.png,.ogg,.opus,.doc,.docx,.webp">
-<div class="line"><input type="search" id="q" placeholder="جست‌وجوی پیام‌ها و کانال‌ها"></div>
+<div class="line"><input type="search" id="q" placeholder="جست‌وجوی پیام‌ها و کانال‌ها"><select id="kind" aria-label="نوع پیوست"><option value="">همه</option><option value="photo">عکس‌ها</option><option value="voice">صدا</option><option value="file">فایل‌ها</option></select></div>
 <div class="line"><select id="month" aria-label="ماه"></select><select id="category" aria-label="دسته"></select><button hidden id="remove">حذف ماه</button><button id="pause" hidden>توقف</button></div>
 <div class="line"><input type="url" id="source" aria-label="پیوند عمومی فهرست" dir="ltr" style="min-width:100px;flex:1;background:#eef3f6;padding:7px;border-radius:10px" placeholder="Drive • manifest.json"><button id="public">دریافت فهرست</button></div>
 <div id="manual" style="padding:0 14px"></div>

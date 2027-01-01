@@ -44,20 +44,22 @@ function summary(){
 }
 function render(){
   const k=$('month').value,cat=$('category').value,q=norm($('q').value.trim()),feed=$('feed')
-  const rows=all.filter(m=>(!k||m.month===k)&&(!cat||m.category===cat)&&(!channel||m.channel===channel)&&(!q||m.index.includes(q)))
+  const kind=$('kind').value
+  const type=path=>/\.(png|jpe?g|webp)$/i.test(path)?'photo':/\.(ogg|oga|opus)$/i.test(path)?'voice':'file'
+  const rows=all.filter(m=>(!kind||(m.path&&type(m.path)===kind))&&(!k||m.month===k)&&(!cat||m.category===cat)&&(!channel||m.channel===channel)&&(!q||m.index.includes(q)))
   rows.sort((a,b)=>b.date.localeCompare(a.date)||Number(b.id)-Number(a.id))
   $('remove').hidden=!k
   if(k){
     const month=installed.find(m=>m.month===k)
     say(label(k)+' • '+coverage[month?.status||'unknown']+' • '+digits(rows.length)+' پیام'+(month?' • '+digits(month.size_bytes)+' بایت':''))
   }
-  $('home').hidden=!channel
+  $('home').hidden=!channel&&!kind
   $('title').textContent=channel?(rows[0]?.name||'پیام‌ها'):'آرشیو آفلاین'
   $('blank').hidden=!!all.length||!!catalog.length
   feed.replaceChildren();urls.forEach(URL.revokeObjectURL);urls=[]
-  feed.className=channel||q?'chat':''
+  feed.className=channel||q||kind?'chat':''
   if(!rows.length&&all.length)create('output',feed,'موردی یافت نشد')
-  if(!channel&&!q){
+  if(!channel&&!q&&!kind){
     const groups=new Map()
     for(const m of rows){
       if(!groups.has(m.channel))groups.set(m.channel,[])
@@ -67,7 +69,7 @@ function render(){
       const m=list[0],button=create('button',feed);button.className='row'
       // Adapted from Web K getPeerColorById.ts (GPLv3)
       const colors=['#CC5049','#D67722','#955CDB','#40A920','#309EBA','#368AD1','#C7508B']
-      create('b',button,Array.from(m.name)[0]).style.background=colors[Math.abs(Number(m.channel)||m.name.charCodeAt(0))%7]
+      create('b',button,Array.from(m.name)[0]).style.background='linear-gradient(#ffffff36,transparent),'+colors[Math.abs(Number(m.channel)||m.name.charCodeAt(0))%7]
       const text=create('span',button,m.name)
       create('small',text,m.body.slice(0,65)||m.path)
       create('small',button,digits(list.length))
@@ -308,7 +310,8 @@ $('remove').onclick=async()=>{
   t.objectStore('installed').delete(key)
   await done(t);channel='';say('ماه حذف شد');await refresh()
 }
-$('home').onclick=()=>{channel='';$('q').value='';render()}
+$('home').onclick=()=>{channel='';$('kind').value='';$('q').value='';render()}
+$('kind').onchange=render
 $('q').oninput=render
 $('month').onchange=$('category').onchange=()=>{channel='';render()}
 $('start').onchange=$('end').onchange=summary

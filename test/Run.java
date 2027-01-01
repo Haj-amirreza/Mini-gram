@@ -55,6 +55,12 @@ public class Run implements Archive.DB {
             db.c=DriverManager.getConnection(url);
             a=new Archive(db,root);
             assert new File(root,a.list("","کتا",0).get(0)[3]).isFile();
+            a.media=1;
+            assert a.list("","",0).size()==1 && a.list("5","کتا",0).size()==1;
+            a.media=3;
+            assert a.list("","",0).isEmpty();
+            a.media=0;
+            assert a.list("","",0).get(0)[4].contains("سلام");
             String line="{\"channel_id\":5,\"id\":1,\"text\":\"edited\"}";
             a.load("log.jsonl",data(line+"\n"+line.replace(":5",":6")));
             assert a.changed==2 && a.list("","کتا",0).isEmpty() && a.list("","edit",0).size()==2;

@@ -39,7 +39,9 @@ public class TextBlockCell extends FrameLayout {
         textView.setTextColor(color);
     }
 
-    public void setText(String text, boolean divider) {
+    public void setSize(int size){textView.setTextSize(size);}
+
+    public void setText(CharSequence text, boolean divider) {
         textView.setText(text);
         needDivider = divider;
         setWillNotDraw(!divider);

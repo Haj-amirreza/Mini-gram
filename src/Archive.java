@@ -31,6 +31,7 @@ final class Archive {
         db.exec("CREATE TABLE IF NOT EXISTS files(path TEXT PRIMARY KEY, blob TEXT)");
     }
 
+    int media;
     String folder="", filterMonth="", importing="";
     static final ZoneId TEHRAN=ZoneId.of("Asia/Tehran");
     static String month(String date) {
@@ -60,11 +61,14 @@ final class Archive {
     List<String[]> list(String channel, String query, int offset) {
         String[] args = {channel,channel,filterMonth,filterMonth,folder,folder};
         String filter = "(?='' OR channel=?) AND (?='' OR month=?) AND (?='' OR coalesce((SELECT name FROM folders WHERE peer=channel),category)=?)";
+        String photos="(lower(path) GLOB '*.png' OR lower(path) GLOB '*.jpg' OR lower(path) GLOB '*.jpeg' OR lower(path) GLOB '*.webp')";
+        String voice="(lower(path) GLOB '*.ogg' OR lower(path) GLOB '*.opus' OR lower(path) GLOB '*.oga')";
+        if(media!=0) filter+=" AND path<>'' AND "+(media==1?photos:media==2?voice:"NOT "+photos+" AND NOT "+voice);
         StringBuilder match = new StringBuilder();
         for (String token : normalize(query).split("[^\\p{L}\\p{N}]+"))
             if (!token.isEmpty()) match.append(token.toLowerCase(Locale.ROOT)).append("* ");
-        if (channel.isEmpty() && match.length()==0)
-            return db.rows("SELECT channel,title,coalesce((SELECT name FROM folders WHERE peer=channel),category) AS effective,count(*) FROM messages WHERE "+filter+" GROUP BY channel ORDER BY effective,title,channel LIMIT 100 OFFSET "+offset,args);
+        if (channel.isEmpty() && media==0 && match.length()==0)
+            return db.rows("SELECT channel,title,coalesce((SELECT name FROM folders WHERE peer=channel),category) AS effective,count(*),substr(body,1,120),path,max(mid) FROM messages WHERE "+filter+" GROUP BY channel ORDER BY effective,title,channel LIMIT 100 OFFSET "+offset,args);
         if (match.length()>0) {
             filter += " AND messages.rowid IN (SELECT docid FROM search WHERE body MATCH ?)";
             args = new String[]{channel,channel,filterMonth,filterMonth,folder,folder,match.toString().trim()};

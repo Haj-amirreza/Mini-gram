@@ -40,6 +40,11 @@ with sync_playwright() as p:
     page.reload()
     page.locator('.row').click()
     assert page.locator('article').count()==2
+    page.select_option("#kind","photo")
+    assert page.locator("article").count()==0
+    page.select_option("#kind","file")
+    assert page.locator("article").count()==2
+    page.select_option("#kind","")
     page.fill('#q','کتاب')
     page.locator('article a').first.wait_for()
     assert page.locator('article a').count()==2

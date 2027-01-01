@@ -1,1 +1,11 @@
 .build/
+*.db*
+*.sqlite*
+*.session*
+*.keystore
+*.jks
+local.properties
+google-services.json
+Telegram-*.zip
+manifest.json
+.env*

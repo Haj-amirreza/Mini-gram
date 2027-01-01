@@ -1,4 +1,5 @@
 """Run with python test/browser.py from the project root."""
+import os
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from functools import partial
 from threading import Thread
@@ -27,8 +28,8 @@ with sync_playwright() as p:
     page.set_default_timeout(5000)
     errors=[]
     page.on('pageerror',lambda e:errors.append(str(e)))
-    page.goto('http://127.0.0.1:%s/'%server.server_port)
-    page.evaluate('navigator.serviceWorker.ready.then(()=>true)')
+    page.goto(os.getenv('TEST_URL','http://127.0.0.1:%s/'%server.server_port))
+    page.wait_for_function("navigator.serviceWorker.getRegistration().then(x=>!!x?.active)")
     page.locator('#pick').wait_for()
     page.locator('#files').set_input_files([manifest,jan,feb,jan])
     page.wait_for_function("document.querySelector('#status').innerText.includes('۲ پیام')")

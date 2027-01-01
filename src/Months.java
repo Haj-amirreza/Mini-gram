@@ -16,7 +16,7 @@ final class Months {
         final String token;
         Drive(String token){this.token=token;}
         HttpURLConnection get(String path,long offset)throws IOException{
-            HttpURLConnection c=(HttpURLConnection)new URL("https://www.googleapis.com/drive/v3/files"+path).openConnection();
+            HttpURLConnection c=(HttpURLConnection)URI.create("https://www.googleapis.com/drive/v3/files"+path).toURL().openConnection();
             c.setRequestProperty("Authorization","Bearer "+token);
             c.setConnectTimeout(15000);
             c.setReadTimeout(30000);

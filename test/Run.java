@@ -27,6 +27,7 @@ public class Run implements Archive.DB {
     public static void main(String[] args)throws Exception{
         Run db=new Run();
         File root=new File(args[0]);
+        root.mkdirs();
         String url="jdbc:sqlite:"+new File(root,"archive.db");
         db.c=DriverManager.getConnection(url);
         Archive a=new Archive(db,root);

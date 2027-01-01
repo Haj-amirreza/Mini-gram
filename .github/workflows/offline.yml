@@ -1,0 +1,30 @@
+name: Offline APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['native/**', 'src/**', 'build-offline.sh', '.github/workflows/offline.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Android platform and build tools
+        run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - run: ./run.sh
+      - run: ./build-offline.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Mini-Gram-preview
+          path: dist/Mini-Gram.apk
+          if-no-files-found: error
+          retention-days: 7

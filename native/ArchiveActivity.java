@@ -1,0 +1,259 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+package org.telegram.ui;
+
+import android.app.*;
+import android.content.*;
+import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
+import android.graphics.*;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.os.*;
+import android.provider.OpenableColumns;
+import android.text.*;
+import android.view.*;
+import android.view.inputmethod.EditorInfo;
+import android.widget.*;
+import java.io.*;
+import java.time.*;
+import java.time.format.DateTimeFormatter;
+import java.util.*;
+import java.util.concurrent.*;
+import org.telegram.ui.Cells.TextBlockCell;
+import org.telegram.ui.Components.CubicBezierInterpolator;
+
+public final class ArchiveActivity extends Activity implements Archive.DB {
+    private final ExecutorService worker=Executors.newSingleThreadExecutor();
+    private final Queue<Uri> queue=new ConcurrentLinkedQueue<>();
+    private SQLiteDatabase sql;
+    private Archive archive;
+    private Months catalog;
+    private TextView title,status,month,action,back;
+    private LinearLayout rows;
+    private EditText search;
+    private ScrollView scroll;
+    private String channel="",caption="",query="";
+    private int page;
+    private boolean busy;
+    private final Handler handler=new Handler(Looper.getMainLooper());
+    private final Runnable searchTask=()->{page=0;render();};
+    private static final int BLUE=0xff507fa5, INK=0xff172b38, MUTED=0xff617989;
+    private static final int[] COLORS={0xff4287bc,0xff458c76,0xffb86a54,0xff9873bc,0xffc47898};
+
+    public void exec(String s,String... args){
+        if(s.equals("BEGIN IMMEDIATE"))sql.beginTransaction();
+        else if(s.equals("COMMIT")){sql.setTransactionSuccessful();sql.endTransaction();}
+        else if(s.equals("ROLLBACK"))sql.endTransaction();
+        else sql.execSQL(s,args);
+    }
+    public List<String[]> rows(String s,String... args){
+        List<String[]> result=new ArrayList<>();
+        try(Cursor cur=sql.rawQuery(s,args)){
+            while(cur.moveToNext()){
+                String[] row=new String[cur.getColumnCount()];
+                for(int i=0;i<row.length;i++)row[i]=cur.getString(i);
+                result.add(row);
+            }
+        }
+        return result;
+    }
+    private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
+    private GradientDrawable bg(int color,int radius){
+        GradientDrawable d=new GradientDrawable();d.setCornerRadius(dp(radius));d.setColor(color);return d;
+    }
+    private LinearLayout line(boolean vertical){
+        LinearLayout l=new LinearLayout(this);
+        l.setOrientation(vertical?LinearLayout.VERTICAL:LinearLayout.HORIZONTAL);
+        l.setGravity(Gravity.CENTER_VERTICAL);
+        return l;
+    }
+    private TextView text(LinearLayout parent,String value,int size,int color,float weight){
+        TextView v=new TextView(this);v.setText(value);v.setTextSize(size);v.setTextColor(color);
+        v.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);
+        v.setPadding(dp(12),dp(6),dp(12),dp(6));
+        v.setSingleLine();v.setEllipsize(TextUtils.TruncateAt.END);
+        parent.addView(v,new LinearLayout.LayoutParams(weight>0?0:-2,-2,weight));
+        return v;
+    }
+    private void click(TextView v,Runnable r){
+        v.setMinHeight(dp(48));v.setOnClickListener(x->r.run());v.setFocusable(true);
+    }
+    public void onCreate(Bundle state){
+        super.onCreate(state);
+        sql=openOrCreateDatabase("archive.db",MODE_PRIVATE,null);
+        archive=new Archive(this,new File(getFilesDir(),"media"));
+        LinearLayout root=line(true);root.setBackgroundColor(Color.WHITE);
+        root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        if(Build.VERSION.SDK_INT>=35)root.setOnApplyWindowInsetsListener((v,insets)->{
+            android.graphics.Insets i=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
+            v.setPadding(i.left,i.top,i.right,i.bottom);return insets;
+        });
+        LinearLayout bar=line(false);bar.setBackgroundColor(BLUE);
+        back=text(bar,"→",24,Color.WHITE,0);click(back,this::goBack);back.setContentDescription("بازگشت");
+        title=text(bar,"Mini Gram",19,Color.WHITE,1);title.setTypeface(Typeface.DEFAULT_BOLD);
+        action=text(bar,"＋ افزودن",16,Color.WHITE,0);click(action,this::pick);
+        action.setOnLongClickListener(v->{if(!busy){queue.clear();action.setText("＋ افزودن");status.setText("صف پاک شد");}return true;});
+        root.addView(bar,-1,dp(56));
+        search=new EditText(this);search.setSingleLine();search.setTextSize(16);search.setHint("جست‌وجوی محلی");
+        search.setHintTextColor(MUTED);search.setTextColor(INK);search.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+        search.setBackground(bg(0xffeef3f6,24));search.setPadding(dp(16),0,dp(16),0);
+        search.addTextChangedListener(new TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int a,int b,int c){}
+            public void onTextChanged(CharSequence s,int a,int b,int c){}
+            public void afterTextChanged(Editable e){
+                query=e.toString();handler.removeCallbacks(searchTask);handler.postDelayed(searchTask,220);
+            }
+        });
+        LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,dp(44));sp.setMargins(dp(12),dp(10),dp(12),0);root.addView(search,sp);
+        LinearLayout controls=line(false);
+        month=text(controls,"همهٔ ماه‌ها ▾",15,BLUE,0);click(month,this::choose);
+        status=text(controls,"آفلاین",13,MUTED,1);
+        root.addView(controls,-1,-2);
+        scroll=new ScrollView(this);scroll.setFillViewport(true);
+        rows=line(true);rows.setGravity(Gravity.TOP);scroll.addView(rows);
+        root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));setContentView(root);
+        render();
+    }
+    private void goBack(){
+        if(!query.isEmpty())search.setText("");
+        else if(!channel.isEmpty()){channel="";page=0;render();}
+        else if(page>0){page--;render();}
+        else finish();
+    }
+    @Override public void onBackPressed(){goBack();}
+    private String label(String key){
+        return key.isEmpty()?"همهٔ ماه‌ها":YearMonth.parse(key).format(DateTimeFormatter.ofPattern("MMMM yyyy",new Locale("fa")));
+    }
+    private void choose(){
+        if(busy)return;
+        List<String[]> months=rows("SELECT month,count(*) FROM messages WHERE month<>'' GROUP BY month ORDER BY month DESC");
+        List<String> labels=new ArrayList<>();labels.add("همهٔ ماه‌ها");
+        for(String[] m:months){
+            List<String[]> info=rows("SELECT status,size FROM installed WHERE month=?",m[0]);
+            String state=info.isEmpty()?"unknown":info.get(0)[0];
+            labels.add(label(m[0])+" • "+m[1]+" پیام • "+(state.equals("partial")?"ناقص":state.equals("complete")?"کامل":"نامشخص")
+                +(info.isEmpty()?"":" • "+info.get(0)[1]+" بایت"));
+        }
+        AlertDialog.Builder b=new AlertDialog.Builder(this).setTitle("ماه آرشیو").setItems(labels.toArray(new String[0]),(d,i)->{
+            archive.filterMonth=i==0?"":months.get(i-1)[0];page=0;channel="";render();
+        });
+        String key=archive.filterMonth;
+        if(!key.isEmpty())b.setNegativeButton("حذف "+label(key),(d,i)->new AlertDialog.Builder(this)
+            .setMessage("پیام‌ها و پیوست‌های "+label(key)+" از این دستگاه حذف شوند؟")
+            .setNegativeButton("لغو",null).setPositiveButton("حذف",(dialog,n)->{
+                archive.removeMonth(key);archive.filterMonth="";channel="";page=0;render();
+            }).show());
+        b.show();
+    }
+    private void render(){
+        if(busy||isDestroyed())return;
+        rows.removeAllViews();scroll.scrollTo(0,0);
+        boolean list=channel.isEmpty()&&!query.matches("(?s).*[\\p{L}\\p{N}].*");
+        back.setVisibility(channel.isEmpty()&&query.isEmpty()&&page==0?View.GONE:View.VISIBLE);
+        title.setText(channel.isEmpty()?"Mini Gram":caption);
+        month.setText(label(archive.filterMonth)+" ▾");
+        List<String[]> data=archive.list(channel,query,page*100);
+        String total=rows("SELECT count(*) FROM messages WHERE (?='' OR month=?)",archive.filterMonth,archive.filterMonth).get(0)[0];
+        status.setText(total+" پیام • آفلاین");
+        rows.setBackgroundColor(list?Color.WHITE:0xffdce8e0);
+        if(page>0)click(text(rows,"صفحهٔ قبل",16,BLUE,0),()->{page--;render();});
+        if(data.isEmpty()){
+            TextView tip=text(rows,total.equals("0")?"برای شروع، فایل ZIP ماهانه یا خروجی JSON تلگرام را از دستگاه یا Drive انتخاب کنید.":"نتیجه‌ای پیدا نشد",16,MUTED,0);
+            tip.setSingleLine(false);tip.setGravity(Gravity.CENTER);tip.setPadding(dp(24),dp(60),dp(24),dp(22));tip.setWidth(getResources().getDisplayMetrics().widthPixels);
+            if(total.equals("0")){
+                TextView select=text(rows,"انتخاب فایل آرشیو",16,Color.WHITE,0);select.setBackground(bg(BLUE,25));
+                ((LinearLayout.LayoutParams)select.getLayoutParams()).gravity=Gravity.CENTER_HORIZONTAL;click(select,this::pick);
+            }
+        }
+        for(String[] r:data){
+            if(list){
+                LinearLayout row=line(false);row.setPadding(dp(12),0,dp(8),0);
+                TextView icon=text(row,r[1].substring(0,r[1].offsetByCodePoints(0,1)),20,Color.WHITE,0);
+                icon.setLayoutParams(new LinearLayout.LayoutParams(dp(50),dp(50)));icon.setGravity(Gravity.CENTER);icon.setPadding(0,0,0,0);
+                icon.setBackground(bg(COLORS[Math.floorMod(r[0].hashCode(),COLORS.length)],25));
+                TextBlockCell cell=new TextBlockCell(this);
+                cell.setText(r[1]+"\n"+(r[2].isEmpty()?"":r[2]+" • ")+r[3]+" پیام",true);
+                row.addView(cell,new LinearLayout.LayoutParams(0,-2,1));
+                row.setOnClickListener(v->{channel=r[0];caption=r[1];page=0;render();});
+                rows.addView(row,-1,-2);
+            }else{
+                TextBlockCell cell=new TextBlockCell(this);
+                cell.setText(r[0]+"\n"+r[1]+(r[2].isEmpty()?"":"\n"+(r[3].isEmpty()?"پیوست موجود نیست • ":"باز کردن • ")+new File(r[2]).getName()),false);
+                cell.setBackground(bg(Color.WHITE,14));
+                if(!r[3].isEmpty())cell.setOnClickListener(v->open(r[3]));
+                LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.setMargins(dp(28),dp(6),dp(10),dp(2));rows.addView(cell,p);
+            }
+        }
+        if(data.size()==100)click(text(rows,"صفحهٔ بعد",16,BLUE,0),()->{page++;render();});
+        rows.setAlpha(.65f);rows.animate().alpha(1).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).setDuration(180).start();
+    }
+    private void open(String name){
+        Uri uri=Uri.parse("content://org.minigram.archive.local/"+name);
+        try{startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(uri,getContentResolver().getType(uri)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));}
+        catch(RuntimeException ex){Toast.makeText(this,"نمایشگر مناسب پیدا نشد",Toast.LENGTH_LONG).show();}
+    }
+    private void pick(){
+        if(busy){archive.paused=true;return;}
+        if(!queue.isEmpty()){process();return;}
+        startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE)
+            .putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true),12);
+    }
+    protected void onActivityResult(int request,int code,Intent data){
+        super.onActivityResult(request,code,data);
+        if(request!=12||code!=RESULT_OK||data==null)return;
+        ClipData items=data.getClipData();
+        if(items!=null)for(int i=0;i<items.getItemCount();i++)queue.add(items.getItemAt(i).getUri());
+        else if(data.getData()!=null)queue.add(data.getData());
+        process();
+    }
+    private String name(Uri uri)throws IOException{
+        try(Cursor c=getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){
+            if(c==null||!c.moveToFirst())throw new IOException();
+            return c.getString(0);
+        }
+    }
+    private void process(){
+        busy=true;archive.paused=false;action.setText("توقف");status.setText(queue.size()+" فایل در صف");
+        worker.execute(()->{
+            long bytes=0;
+            try{
+                List<Uri> sorted=new ArrayList<>(queue);
+                for(Uri u:sorted)if("manifest.json".equals(name(u))){
+                    try(InputStream in=getContentResolver().openInputStream(u)){catalog=new Months(archive,in);}
+                    queue.remove(u);
+                }
+                while(!queue.isEmpty()){
+                    archive.check();
+                    Uri uri=queue.element();String n=name(uri);
+                    if(!n.toLowerCase(Locale.ROOT).matches(".*[.](zip|jsonl?|pdf|jpg|jpeg|png|webp|ogg|oga|opus|docx?|xlsx?|pptx?|txt)"))throw new IOException();
+                    if(catalog!=null&&n.matches("Telegram-[0-9]{4}-[0-9]{2}[.]zip")&&catalog.items.containsKey(n.substring(9,16))){
+                        String key=n.substring(9,16);
+                        catalog.sync((id,file,offset)->{
+                            InputStream in=getContentResolver().openInputStream(uri);
+                            if(in==null)throw new IOException();
+                            try{
+                                while(offset>0){long skipped=in.skip(offset);if(skipped==0){if(in.read()<0)throw new EOFException();skipped=1;}offset-=skipped;}
+                                return in;
+                            }catch(IOException e){in.close();throw e;}
+                        },key,key);
+                    }else try(InputStream in=getContentResolver().openInputStream(uri)){archive.load(n,in);}
+                    bytes+=archive.bytes;queue.remove();
+                    String update=queue.size()+" باقی • "+bytes+" بایت";
+                    runOnUiThread(()->status.setText(update));
+                }
+            }catch(Exception e){/* Retry the head item without exposing private paths or message contents. */}
+            runOnUiThread(()->{
+                if(isDestroyed())return;
+                busy=false;channel="";page=0;archive.filterMonth="";search.setText("");render();
+                action.setText(queue.isEmpty()?"＋ افزودن":"تلاش مجدد");
+                if(!queue.isEmpty())Toast.makeText(this,"توقف یا خطای فایل • برای لغو، تلاش مجدد را نگه دارید",Toast.LENGTH_LONG).show();
+            });
+        });
+    }
+    protected void onDestroy(){
+        handler.removeCallbacks(searchTask);
+        if(archive!=null)archive.paused=true;
+        if(sql!=null)worker.execute(sql::close);
+        worker.shutdown();super.onDestroy();
+    }
+}

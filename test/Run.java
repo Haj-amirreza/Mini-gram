@@ -58,6 +58,10 @@ public class Run implements Archive.DB {
             String line="{\"channel_id\":5,\"id\":1,\"text\":\"edited\"}";
             a.load("log.jsonl",data(line+"\n"+line.replace(":5",":6")));
             assert a.changed==2 && a.list("","کتا",0).isEmpty() && a.list("","edit",0).size()==2;
+            db.exec("INSERT INTO folders VALUES(?,?)","5","news");
+            a.folder="news";
+            assert a.list("","",0).size()==1 && a.list("","edit",0).size()==1;
+            a.folder="";
             try {a.load("broken.jsonl",data(line.replace(":5",":7")+"\n{"));throw new AssertionError();}catch(IOException | JsonParseException expected){}
             assert a.list("","",0).size()==2;
             try {a.load("failed.json",new InputStream(){public int read() throws IOException{throw new java.net.SocketTimeoutException();}});throw new AssertionError();}catch(java.net.SocketTimeoutException expected){}

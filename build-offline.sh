@@ -12,7 +12,7 @@ if ! test -f "$gson"; then
 fi
 echo "4241c14a7727c34feea6507ec801318a3d4a90f070e4525681079fb94ee4c593  $gson" | sha256sum -c -
 "$tools/aapt2" compile --dir native/res -o "$out/res.zip"
-"$tools/aapt2" link -I "$api" --manifest native/AndroidManifest.xml -o "$out/base.apk" "$out/res.zip"
+"$tools/aapt2" link -I "$api"  -A native/assets --manifest native/AndroidManifest.xml -o "$out/base.apk" "$out/res.zip"
 javac -encoding UTF-8 --release 8 -cp "$api:$gson" -d "$out/classes" src/Archive.java src/Months.java native/*.java
 jar cf "$out/classes.jar" -C "$out/classes" .
 "$tools/d8" --min-api 26 --lib "$api" --output "$out" "$out/classes.jar" "$gson"

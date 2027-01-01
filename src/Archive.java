@@ -23,6 +23,7 @@ final class Archive {
         this.db = db;
         this.root = root;
         root.mkdirs();
+        db.exec("CREATE TABLE IF NOT EXISTS folders(peer TEXT PRIMARY KEY,name TEXT)");
         db.exec("CREATE TABLE IF NOT EXISTS installed(month TEXT PRIMARY KEY, sha TEXT, revision INTEGER, status TEXT, size INTEGER)");
         db.exec("CREATE TABLE IF NOT EXISTS messages(channel TEXT, mid INTEGER, title TEXT, category TEXT, body TEXT, path TEXT, month TEXT, PRIMARY KEY(channel,mid))");
         db.exec("CREATE VIRTUAL TABLE IF NOT EXISTS search USING fts4(body,tokenize=unicode61)");
@@ -30,7 +31,7 @@ final class Archive {
         db.exec("CREATE TABLE IF NOT EXISTS files(path TEXT PRIMARY KEY, blob TEXT)");
     }
 
-    String filterMonth="", importing="";
+    String folder="", filterMonth="", importing="";
     static final ZoneId TEHRAN=ZoneId.of("Asia/Tehran");
     static String month(String date) {
         if(date.isEmpty()) return "";
@@ -57,16 +58,16 @@ final class Archive {
         return s.replace('ي','ی').replace('ك','ک').replace('\u200c',' ');
     }
     List<String[]> list(String channel, String query, int offset) {
-        String[] args = {channel,channel,filterMonth,filterMonth};
-        String filter = "(?='' OR channel=?) AND (?='' OR month=?)";
+        String[] args = {channel,channel,filterMonth,filterMonth,folder,folder};
+        String filter = "(?='' OR channel=?) AND (?='' OR month=?) AND (?='' OR coalesce((SELECT name FROM folders WHERE peer=channel),category)=?)";
         StringBuilder match = new StringBuilder();
         for (String token : normalize(query).split("[^\\p{L}\\p{N}]+"))
             if (!token.isEmpty()) match.append(token.toLowerCase(Locale.ROOT)).append("* ");
         if (channel.isEmpty() && match.length()==0)
-            return db.rows("SELECT channel,title,category,count(*) FROM messages WHERE "+filter+" GROUP BY channel ORDER BY category,title,channel LIMIT 100 OFFSET "+offset,args);
+            return db.rows("SELECT channel,title,coalesce((SELECT name FROM folders WHERE peer=channel),category) AS effective,count(*) FROM messages WHERE "+filter+" GROUP BY channel ORDER BY effective,title,channel LIMIT 100 OFFSET "+offset,args);
         if (match.length()>0) {
             filter += " AND messages.rowid IN (SELECT docid FROM search WHERE body MATCH ?)";
-            args = new String[]{channel,channel,filterMonth,filterMonth,match.toString().trim()};
+            args = new String[]{channel,channel,filterMonth,filterMonth,folder,folder,match.toString().trim()};
         }
         return db.rows("SELECT title,body,path,coalesce(blob,'') FROM messages LEFT JOIN files USING(path) WHERE "+filter+" ORDER BY mid DESC,channel LIMIT 100 OFFSET "+offset,args);
     }

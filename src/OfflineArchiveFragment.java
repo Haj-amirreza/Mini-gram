@@ -1,0 +1,177 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+package org.telegram.ui;
+
+import android.app.Activity;
+import android.content.*;
+import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
+import android.net.Uri;
+import android.provider.OpenableColumns;
+import android.view.View;
+import android.webkit.MimeTypeMap;
+import android.widget.*;
+import androidx.core.content.FileProvider;
+import org.telegram.messenger.*;
+import org.telegram.ui.ActionBar.*;
+import org.telegram.ui.Cells.TextSettingsCell;
+import org.telegram.ui.Cells.TextBlockCell;
+import java.io.*;
+import java.util.*;
+import java.util.concurrent.Executors;
+import java.time.YearMonth;
+
+public class OfflineArchiveFragment extends BaseFragment {
+    final java.util.concurrent.ExecutorService worker=Executors.newSingleThreadExecutor();
+    final Queue<Uri> queue=new java.util.concurrent.ConcurrentLinkedQueue<>();
+    SQLiteDatabase sql;
+    Archive archive;
+    LinearLayout rows;
+    TextSettingsCell status;
+    String channel="",query="";
+    int page;
+    boolean running;
+    volatile boolean dead;
+    public View createView(Context c){
+        actionBar.setTitle("Mini Gram • آرشیو آفلاین");
+        if(archive==null){
+            sql=c.openOrCreateDatabase("offline_archive.db",0,null);
+            archive=new Archive(new Archive.DB(){
+                public void exec(String s,String... args){
+                    if(s.equals("BEGIN IMMEDIATE"))sql.beginTransaction();
+                    else if(s.equals("COMMIT")){sql.setTransactionSuccessful();sql.endTransaction();}
+                    else if(s.equals("ROLLBACK"))sql.endTransaction();
+                    else sql.execSQL(s,args);
+                }
+                public List<String[]> rows(String s,String... args){
+                    List<String[]> result=new ArrayList<>();
+                    try(Cursor cur=sql.rawQuery(s,args)){
+                        while(cur.moveToNext()){
+                            String[] row=new String[cur.getColumnCount()];
+                            for(int i=0;i<row.length;i++)row[i]=cur.getString(i);
+                            result.add(row);
+                        }
+                    }
+                    return result;
+                }
+            },new File(c.getFilesDir(),"archive_media"));
+        }
+        LinearLayout layout=new LinearLayout(c);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
+        fragmentView=layout;
+        status=cell(layout,"انتخاب فایل از دستگاه یا Drive",v->{
+            if(running){archive.paused=true;return;}
+            if(!queue.isEmpty()){process();return;}
+            startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true),8271);
+        });
+        status.setOnLongClickListener(v->{if(!running){queue.clear();status.setText("انتخاب فایل",true);}return true;});
+        EditText search=new EditText(c);
+        search.setHint("جست‌وجوی محلی • Enter");
+        search.setSingleLine();
+        search.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
+        search.setOnEditorActionListener((v,id,event)->{query=v.getText().toString();page=0;refresh();return true;});
+        layout.addView(search);
+        ScrollView scroll=new ScrollView(c);
+        rows=new LinearLayout(c);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(rows);
+        layout.addView(scroll);
+        refresh();
+        return layout;
+    }
+    TextSettingsCell cell(LinearLayout layout,String text,View.OnClickListener click){
+        TextSettingsCell item=new TextSettingsCell(layout.getContext());
+        item.setText(text,true);
+        item.setOnClickListener(click);
+        layout.addView(item);
+        return item;
+    }
+    String label(String key){
+        if(key.isEmpty())return "همهٔ ماه‌ها";
+        return YearMonth.parse(key).format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy",new Locale("fa")));
+    }
+    void refresh(){
+        if(dead||running)return;
+        rows.removeAllViews();
+        cell(rows,label(archive.filterMonth)+" • انتخاب ماه",v->{
+            if(running)return;
+            List<String[]> months=archive.db.rows("SELECT month,count(*) FROM messages WHERE month<>'' GROUP BY month ORDER BY month DESC");
+            String[] names=new String[months.size()+1];
+            names[0]=label("");
+            int i=1;
+            for(String[] m:months)names[i++]=label(m[0])+" • "+m[1]+" • پوشش نامشخص";
+            showDialog(new AlertDialog.Builder(getContext()).setItems(names,(dialog,n)->{
+                archive.filterMonth=n==0?"":months.get(n-1)[0];page=0;channel="";refresh();
+            }).create());
+        });
+        if(!archive.filterMonth.isEmpty())cell(rows,"حذف "+label(archive.filterMonth),v->{
+            String key=archive.filterMonth;
+            showDialog(new AlertDialog.Builder(getContext()).setMessage("فقط "+label(key)+" حذف شود؟")
+                .setPositiveButton("حذف",(dialog,n)->{if(!running){archive.removeMonth(key);archive.filterMonth="";page=0;channel="";refresh();}})
+                .setNegativeButton("لغو",null).create());
+        });
+        if(!channel.isEmpty())cell(rows,"بازگشت به کانال‌ها",v->{channel="";page=0;refresh();});
+        if(page>0)cell(rows,"صفحهٔ قبل",v->{page--;refresh();});
+        List<String[]> data=archive.list(channel,query,page*100);
+        for(String[] r:data){
+            if(channel.isEmpty()&&!Archive.normalize(query).matches("(?s).*[\\p{L}\\p{N}].*")){
+                cell(rows,r[2]+"  "+r[1]+" • "+r[3],v->{channel=r[0];page=0;refresh();});
+            }else{
+                TextBlockCell text=new TextBlockCell(rows.getContext());
+                text.setText(r[0]+"\n"+r[1]+(r[2].isEmpty()?"":"\n"+r[2]+(r[3].isEmpty()?" • موجود نیست":"")),true);
+                if(!r[3].isEmpty())text.setOnClickListener(v->open(r[3]));
+                rows.addView(text);
+            }
+        }
+        if(data.size()==100)cell(rows,"صفحهٔ بعد",v->{page++;refresh();});
+        ((ScrollView)rows.getParent()).scrollTo(0,0);
+    }
+    void open(String blob){
+        Context c=getContext();
+        try{
+            Uri uri=FileProvider.getUriForFile(c,ApplicationLoader.getApplicationId()+".provider",new File(archive.root,blob));
+            String type=MimeTypeMap.getSingleton().getMimeTypeFromExtension(blob.substring(blob.lastIndexOf('.')+1));
+            c.startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(uri,type==null?"application/octet-stream":type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+        }catch(RuntimeException e){Toast.makeText(c,"فایل باز نشد",Toast.LENGTH_SHORT).show();}
+    }
+    public void onActivityResultFragment(int request,int result,Intent data){
+        if(request!=8271||result!=Activity.RESULT_OK||data==null)return;
+        ClipData clips=data.getClipData();
+        if(clips!=null)for(int i=0;i<clips.getItemCount();i++)queue.add(clips.getItemAt(i).getUri());
+        else if(data.getData()!=null)queue.add(data.getData());
+        process();
+    }
+    void process(){
+        running=true;
+        archive.paused=false;
+        status.setText("توقف • "+queue.size()+" فایل",true);
+        ContentResolver resolver=getContext().getContentResolver();
+        worker.execute(()->{
+            int count=0;
+            long bytes=0;
+            try{
+                while(!queue.isEmpty()){
+                    archive.check();
+                    Uri uri=queue.element();
+                    String name;
+                    try(Cursor cursor=resolver.query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){
+                        if(cursor==null||!cursor.moveToFirst())throw new IOException();
+                        name=cursor.getString(0);
+                    }
+                    try(InputStream in=resolver.openInputStream(uri)){archive.load(name,in);}
+                    queue.remove();
+                    count+=archive.changed;bytes+=archive.bytes;
+                }
+            }catch(Exception failed){/* keep the failed item at the head for retry */}
+            String result=queue.isEmpty()?count+" تغییر • "+bytes+" بایت • افزودن":"توقف یا خطا • تلاش مجدد • نگه‌داشتن برای لغو";
+            AndroidUtilities.runOnUIThread(()->{if(!dead){running=false;status.setText(result,true);refresh();}});
+        });
+    }
+    public void onFragmentDestroy(){
+        dead=true;
+        if(archive!=null){archive.paused=true;worker.execute(sql::close);}
+        worker.shutdown();
+        super.onFragmentDestroy();
+    }
+}

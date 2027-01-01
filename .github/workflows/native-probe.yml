@@ -1,0 +1,42 @@
+name: Native upstream probe
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['upstream/prepare.py', '.github/workflows/native-probe.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: temurin
+      - name: Fetch pinned official source
+        run: |
+          git init tg
+          git -C tg fetch --depth=1 https://github.com/DrKLO/Telegram.git 6121048fa20114a8a44534ffad0758a5587be63d
+          git -C tg checkout --detach FETCH_HEAD
+          python3 upstream/prepare.py tg
+      - name: Resolve pinned native libraries
+        run: |
+          git -C tg submodule update --init --recursive --depth=1 --jobs=6
+          df -h .
+      - name: Android SDK
+        run: $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;27.2.12479018' 'cmake;3.22.1'
+      - name: Assemble unsigned arm64 application without publishing
+        working-directory: tg
+        run: |
+          bash gradlew :TMessagesProj_AppStandalone:assembleAfatDebug --no-daemon --max-workers=2 -PAPP_PACKAGE=org.minigram.nativeapp -Pandroid.injected.build.abi=arm64-v8a
+          apk=$(find TMessagesProj_AppStandalone/build/outputs/apk -name '*.apk' -print -quit)
+          test -s "$apk"
+          tool=$ANDROID_HOME/build-tools/36.0.0/aapt
+          "$tool" dump badging "$apk" | grep "^package: name='org.minigram.nativeapp.web'"
+          "$tool" dump permissions "$apk" >permissions.txt
+          ! grep -F android.permission.INTERNET permissions.txt

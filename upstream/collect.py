@@ -22,6 +22,8 @@ if not candidates:
 for apk in candidates:
     print('Checking',apk,flush=True)
     if not dump('badging',apk).startswith("package: name='"+package+"'"):continue
+    xml=subprocess.check_output([tool,"dump","xmltree",apk,"--file","AndroidManifest.xml"],text=True)
+    if "android:testOnly(0x01010272)=true" in xml:raise SystemExit("IDE-only package")
     permissions=dump('permissions',apk)
     if 'android.permission.INTERNET' in permissions:raise SystemExit('Unexpected internet access')
     with zipfile.ZipFile(apk) as z:

@@ -21,7 +21,7 @@ export SIGN_PASS=$(openssl rand -hex 24)
 keytool -genkeypair -keystore "$RUNNER_TEMP/test.p12" -storepass:env SIGN_PASS -alias test -dname 'CN=CI Test' -keyalg RSA -validity 1
 apksigner sign --ks "$RUNNER_TEMP/test.p12" --ks-pass env:SIGN_PASS --out "$RUNNER_TEMP/test.apk" out/native.apk
 adb install --no-streaming "$RUNNER_TEMP/test.apk"
-adb shell am start -W -n "$pkg/org.telegram.ui.LaunchActivity"
+adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n "$pkg/org.telegram.messenger.DefaultIcon"
 sleep 8
 adb shell pidof "$pkg"
 adb shell dumpsys meminfo "$pkg"|grep TOTAL

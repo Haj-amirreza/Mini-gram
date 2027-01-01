@@ -22,3 +22,13 @@ The APK built by build-offline.sh uses the native/ sources plus Archive and Mont
 
 ### 0.3 Android
 [DrKLO/Telegram at 6121048](https://github.com/DrKLO/Telegram/tree/6121048fa20114a8a44534ffad0758a5587be63d/TMessagesProj/src/main) (GPL-2.0-or-later). Under java/org/telegram/ui, ActionBar/MenuDrawable.java supplies the default 200 ms menu/back transition and geometry. The adaptation drops the update badge and action mode and injects density and color. ActionBar/ThemeColors.java supplies the seven avatar gradient pairs. The tiled PNG is a 720 px Inkscape rendering of res/raw/default_pattern.svg. The seven added msg_* WebP icons are from res/drawable-xxhdpi. TextBlockCell now accepts styled text and adjustable size. The drawer, filters, tabs, conversation layout and channel previews are local implementations. The launchable build does not include DialogCell or ChatActivity, Telegram accounts or subscription APIs.
+
+### Native candidate review
+
+The Native overlay continues to target the pinned GPL Telegram Android revision above. GitHub repository metadata and default branch revisions were checked for three alternatives. No code from the alternatives was copied into the application.
+
+| Source and revision | License reported by GitHub | Integration decision |
+| --- | --- | --- |
+| [Sparklitt/oopz](https://github.com/Sparklitt/oopz/tree/e9884e191103177e8fd94588cf159e8891f77ac1) | AGPL-3.0 | Cross-messenger local history in Rust. A second storage engine and FFI would duplicate the current archive index. |
+| [botnick/telegram-media-downloader](https://github.com/botnick/telegram-media-downloader/tree/856c73dc0dc333a963a554d1038ed969c9e7080c) | MIT | Go downloader and web dashboard. An authenticated backend is outside the offline mobile reader. |
+| [Guneetgstar/TelegramMod](https://github.com/Guneetgstar/TelegramMod/tree/98c70374f88c88f3e07497724ce9dcf75bfa2f22) | GPL-2.0 | The README describes experimental account chat export. Mini Gram needs local import and avoids account activation. |

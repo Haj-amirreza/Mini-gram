@@ -39,12 +39,12 @@ jobs:
       - name: Compile archive against upstream UI and merge manifest
         working-directory: tg
         run: |
-          bash gradlew :TMessagesProj:compileDebugJavaWithJavac :TMessagesProj_AppStandalone:processAfatDebugMainManifest --max-workers=2 -PAPP_PACKAGE=org.minigram.nativeapp -Pandroid.injected.build.abi="$NATIVE_ABI"
+          bash gradlew :TMessagesProj:compileDebugJavaWithJavac :TMessagesProj_AppStandalone:processAfatDebugMainManifest --max-workers=2 -PAPP_PACKAGE=org.minigram.nativeapp
           df -h .
       - name: Assemble application and resolve AGP metadata
         working-directory: tg
         run: |
-          bash gradlew :TMessagesProj_AppStandalone:assembleAfatDebug --max-workers=2 -PAPP_PACKAGE=org.minigram.nativeapp -Pandroid.injected.build.abi="$NATIVE_ABI"
+          bash gradlew :TMessagesProj_AppStandalone:assembleAfatDebug --max-workers=2 -PAPP_PACKAGE=org.minigram.nativeapp
           python3 ../upstream/collect.py TMessagesProj_AppStandalone/build ../out/native.apk
           sha256sum ../out/native.apk
       - uses: actions/upload-artifact@v4

@@ -13,8 +13,8 @@ Use the [exact workflow](../.github/workflows/native-probe.yml) on a clean Linux
     git -C tg submodule update --init --recursive --depth=1 --jobs=6
     cd tg
     export ANDROID_HOME=/path/to/authorized/sdk
-    bash gradlew :TMessagesProj:compileDebugJavaWithJavac :TMessagesProj_AppStandalone:processAfatDebugMainManifest --max-workers=2 -PAPP_PACKAGE=org.minigram.nativeapp -Pandroid.injected.build.abi=arm64-v8a
-    bash gradlew :TMessagesProj_AppStandalone:assembleAfatDebug --max-workers=2 -PAPP_PACKAGE=org.minigram.nativeapp -Pandroid.injected.build.abi=arm64-v8a
+    bash gradlew :TMessagesProj:compileDebugJavaWithJavac :TMessagesProj_AppStandalone:processAfatDebugMainManifest --max-workers=2 -PAPP_PACKAGE=org.minigram.nativeapp
+    bash gradlew :TMessagesProj_AppStandalone:assembleAfatDebug --max-workers=2 -PAPP_PACKAGE=org.minigram.nativeapp
 
 Run the preparation script once. It verifies the pinned LaunchActivity file, then changes source and manifests in that checkout. Keep the checkout out of project commits. The android.sh entry point automates this build in .build/Native. Set TELEGRAM_DIR to a fresh disposable path whenever the overlay changes.
 

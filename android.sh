@@ -19,7 +19,7 @@ fi
 sha256sum -c "$dir/.git/mini-gram-prepared"
 cd "$dir"
 git submodule update --init --recursive --depth=1 --jobs=6
-args=(--max-workers=2 -PAPP_PACKAGE=org.minigram.nativeapp -Pandroid.injected.build.abi=arm64-v8a)
+args=(--max-workers=2 -PAPP_PACKAGE=org.minigram.nativeapp)
 bash gradlew :TMessagesProj:compileDebugJavaWithJavac :TMessagesProj_AppStandalone:processAfatDebugMainManifest "${args[@]}"
 bash gradlew :TMessagesProj_AppStandalone:assembleAfatDebug "${args[@]}"
 python3 "$OLDPWD/upstream/collect.py" TMessagesProj_AppStandalone/build "$OLDPWD/dist/Mini-Gram-Native-unsigned.apk"

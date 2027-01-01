@@ -100,3 +100,6 @@ for file in (lib/'src/main/AndroidManifest.xml',app/'src/main/AndroidManifest.xm
         for name in sorted(remove):
             ET.SubElement(rootNode,'uses-permission',{a+'name':name,'{'+tools+'}node':'remove'})
     tree.write(file,encoding='utf-8',xml_declaration=True)
+# Constrain CMake without emulating an Android Studio deployment. The injected
+# ABI property marks an otherwise valid standalone APK android:testOnly.
+replace(lib/'build.gradle','    defaultConfig {\n        minSdk 23', '    defaultConfig {\n        ndk { abiFilters "'+abi+'" }\n        minSdk 23')

@@ -18,14 +18,19 @@ small,output{display:block;color:#60798b;font-size:14px}output{padding:5px 16px}
 .row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
 .chat{background:linear-gradient(135deg,#b8d7c1aa,#dfe7bbaa),url(pattern.svg) center/440px,#b2ccb9;padding:12px;min-height:80vh}
 article{padding:8px 14px;border-radius:14px 14px 3px 14px;background:white;margin-bottom:7px;width:fit-content;max-width:94%;white-space:pre-wrap;overflow-wrap:anywhere;box-shadow:0 1px 2px #0002}
-article b,a{color:#2879b7;display:block}img,audio{display:block;max-width:100%;max-height:360px}#blank{text-align:center;padding:14vh 20px;color:#526d80}#blank i{font-size:58px;color:#4c98cc}#blank button,#sync{background:#268ad0;color:white;padding:9px 20px;border-radius:24px}#blank p{margin:4px auto 22px}#blank h3{margin:16px auto 0}select{background:white;padding:5px}#remove{color:#be4141}
+article b,a{color:#2879b7;display:block}img,audio{display:block;max-width:100%;max-height:360px}#blank{text-align:center;padding:14vh 20px;color:#526d80}#blank i{font-size:58px;color:#4c98cc}#blank button,#direct{background:#268ad0;color:white;padding:9px 20px;border-radius:24px}#blank p{margin:4px auto 22px}#blank h3{margin:16px auto 0}select{background:white;padding:5px}#remove{color:#be4141}
 </style>
 <main>
 <header><nav><button id="home" aria-label="بازگشت به کانال‌ها"><i>&#xe919;</i></button><strong id="title">آرشیو آفلاین</strong><button id="add" aria-label="افزودن آرشیو"><i>&#xe957;</i> افزودن</button></nav></header>
 <input hidden multiple type="file" id="files" accept=".zip,.json,.jsonl,.pdf,.jpg,.jpeg,.png,.ogg,.opus,.doc,.docx,.webp">
 <div class="line"><input type="search" id="q" placeholder="جست‌وجوی پیام‌ها و کانال‌ها"></div>
-<div class="line"><select id="month" aria-label="ماه"></select><select id="category" aria-label="دسته"></select><button hidden id="remove">حذف ماه</button><button id="catalog">فهرست Drive</button><button id="pause" hidden>توقف</button></div>
-<section id="downloads" hidden><div class="line">از<select id="start"></select>تا<select id="end"></select><button id="sync">دریافت از Drive</button></div><output id="summary"></output></section>
+<div class="line"><select id="month" aria-label="ماه"></select><select id="category" aria-label="دسته"></select><button hidden id="remove">حذف ماه</button><button id="pause" hidden>توقف</button></div>
+<div class="line"><input type="url" id="source" aria-label="پیوند عمومی فهرست" dir="ltr" style="min-width:100px;flex:1;background:#eef3f6;padding:7px;border-radius:10px" placeholder="Drive • manifest.json"><button id="public">دریافت فهرست</button></div>
+<div id="manual" style="padding:0 14px"></div>
+<details><summary style="color:#526d80;font-size:14px;padding:4px 14px;cursor:pointer">دسترسی اختیاری به فایل عمومی با Drive API</summary>
+<div class="line"><input type="password" id="apiKey" autocomplete="off" placeholder="API key" aria-label="کلید اختیاری Drive API"><small>فقط کلید محدودشدهٔ برنامهٔ خودتان را وارد کنید. کلید در مرورگر ذخیره نمی‌شود.</small></div></details>
+<details id="oauth"><summary style="color:#526d80;font-size:14px;padding:4px 14px;cursor:pointer">اتصال اختیاری با شناسهٔ OAuth</summary><button id="catalog">فهرست حساب</button><button id="sync">دریافت بازه از حساب</button></details>
+<section id="downloads" hidden><div class="line">از<select id="start"></select>تا<select id="end"></select><button id="direct">دانلود مستقیم</button></div><output id="summary"></output></section>
 <output id="status" aria-live="polite"></output>
 <section id="feed"></section>
 <section id="blank" hidden><i>&#xe973;</i><h3>آرشیو شما روی همین دستگاه</h3><p>فایل ماهانه، خروجی تلگرام یا manifest.json را انتخاب کنید.</p><button id="pick">انتخاب فایل</button></section>

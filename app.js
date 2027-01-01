@@ -40,7 +40,7 @@ async function refresh(){
 const selected=()=>catalog.filter(m=>m.month>=$('start').value&&m.month<=$('end').value)
 const local=m=>installed.some(x=>x.month===m.month&&x.sha256===m.sha256)
 function summary(){
-  $('summary').textContent=selected().map(m=>label(m.month)+' • '+coverage[m.status]+' • '+digits(m.messages_count)+' پیام • '+digits(m.size_bytes)+' بایت '+(local(m)?'✓ ذخیره شده':'')).join(' | ')||'بازه معتبر انتخاب کنید'
+  $('summary').textContent=selected().map(m=>label(m.month)+' • '+coverage[m.status]+' • '+digits(m.messages_count)+' پیام • '+digits(m.size_bytes)+' بایت • نسخه '+String(m.revision).slice(0,8)+' '+(local(m)?'✓ ذخیره شده':installed.some(x=>x.month===m.month)?'تغییر کرده':'')).join(' | ')||'بازه معتبر انتخاب کنید'
 }
 function render(){
   const k=$('month').value,cat=$('category').value,q=norm($('q').value.trim()),feed=$('feed')
@@ -104,7 +104,7 @@ async function ingest(name,bytes,record){
     if(doc.schema_version!==1||doc.timezone!=='Asia/Tehran'||!Array.isArray(doc.months))throw Error('فهرست نامعتبر')
     const keys=new Set()
     for(const m of doc.months){
-      if(!/^\d{4}-(0[1-9]|1[012])$/.test(m.month)||keys.has(m.month)||m.file_name!=='Telegram-'+m.month+'.zip'||!Object.hasOwn(coverage,m.status)||!Number.isSafeInteger(m.revision)||m.revision<0||!Number.isSafeInteger(m.size_bytes)||m.size_bytes<=0||!/^[a-f0-9]{64}$/.test(m.sha256))throw Error('مشخصات ماه نامعتبر')
+      if(!/^\d{4}-(0[1-9]|1[012])$/.test(m.month)||keys.has(m.month)||m.file_name!=='Telegram-'+m.month+'.zip'||!Object.hasOwn(coverage,m.status)||!((Number.isSafeInteger(m.revision)&&m.revision>=0)||(typeof m.revision==='string'&&/^[0-9a-f]{64}$/.test(m.revision)))||!Number.isSafeInteger(m.size_bytes)||m.size_bytes<=0||!/^[a-f0-9]{64}$/.test(m.sha256))throw Error('مشخصات ماه نامعتبر')
       keys.add(m.month)
     }
     await req(store('meta','readwrite').put(doc.months.sort((a,b)=>a.month.localeCompare(b.month)),'catalog'))
@@ -134,7 +134,8 @@ async function ingest(name,bytes,record){
       if(obj.chats||obj.left_chats){if(obj.chats)parse(obj.chats);if(obj.left_chats)parse(obj.left_chats);return}
       if(obj.channels||obj.list)return parse(obj.channels||obj.list)
       if(obj.messages)return parse(obj.messages,obj)
-      const channel=String(h.channel_id??h.chat_id??h.id??h.username??h.channel??obj.channel_id??obj.chat_id??obj.channel??obj.username??'')
+      const handle=String(h.url||'').match(/^https?:\/\/(?:www\.)?t\.me\/(?:s\/)?([a-z0-9_]+)(?:[/?#].*)?$/i)
+      const channel=String(h.channel_id??h.chat_id??h.id??h.username??h.channel??obj.channel_id??obj.chat_id??obj.channel??obj.username??(handle?'@'+handle[1].toLowerCase():''))
       const id=String(obj.message_id??obj.id??'')
       if(!channel||!/^\d+$/.test(id))throw Error('شناسه پیام یا کانال موجود نیست')
       const name=String(h.name||h.title||h.channel_name||h.channel||obj.channel_name||obj.channel||channel)
@@ -166,8 +167,9 @@ async function authorization(){
 }
 async function drive(m,token,signal){
   const root='https://www.googleapis.com/drive/v3/files'
-  const headers={Authorization:'Bearer '+token}
+  const headers=token?{Authorization:'Bearer '+token}:publicHeaders()
   let id=m.drive_file_id
+  if(!token&&!id)throw Error('فایل را از انتخاب‌گر باز کنید')
   if(!id){
     const query="'1S7zJRC77JZDFchaKm0rZcpyJyo3VoSV0' in parents and trashed=false and name='"+m.file_name+"'"
     const response=await fetch(root+'?'+new URLSearchParams({q:query,fields:'files(id),nextPageToken'}),{headers,signal})
@@ -186,7 +188,10 @@ async function drive(m,token,signal){
   let blob=await req(store('parts').get(key))||new Blob()
   while(blob.size<m.size_bytes){
     const end=Math.min(m.size_bytes,blob.size+4194304)-1
-    const r=await fetch(root+'/'+id+'?alt=media',{headers:{...headers,Range:'bytes='+blob.size+'-'+end},signal})
+    const range=token||blob.size||m.size_bytes>4194304?{Range:'bytes='+blob.size+'-'+end}:{}
+    const url=token?root+'/'+id+'?alt=media':downloadAddress(id)
+    const r=await fetch(url,{headers:{...headers,...range},credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',signal})
+    if(r.status===200)blob=new Blob()
     if(r.status!==206&&!(r.status===200&&!blob.size))throw Error('Drive '+r.status)
     const chunk=await r.blob()
     if(!chunk.size||chunk.size!==(r.status===206?end+1-blob.size:m.size_bytes))throw Error('انتقال ناقص')
@@ -199,6 +204,64 @@ async function drive(m,token,signal){
   await ingest(m.file_name,bytes,m)
   await req(store('parts','readwrite').delete(key))
 }
+function offerFiles(entries){
+  const links=$('manual')
+  links.replaceChildren()
+  create('small',links,'دریافت مستقیم در دسترس نیست. فایل را از Drive بگیرید و از «افزودن» انتخاب کنید.')
+  for(const m of entries){
+    if(!/^[\w-]{10,160}$/.test(m.drive_file_id||''))continue
+    const a=create('a',links,m.file_name)
+    a.href='https://drive.google.com/file/d/'+m.drive_file_id+'/view'
+    a.target='_blank';a.rel='noopener noreferrer'
+  }
+}
+function downloadAddress(id){
+  const url=publicURL(id)
+  const key=$('apiKey').value.trim()
+  return key?'https://www.googleapis.com/drive/v3/files/'+id+'?alt=media':url
+}
+function publicHeaders(){
+  const key=$('apiKey').value.trim()
+  return key?{'X-Goog-Api-Key':key}:{}
+}
+function publicURL(id){
+  if(!/^[A-Za-z0-9_-]{10,160}$/.test(id))throw Error('شناسهٔ عمومی موجود نیست. از انتخاب فایل استفاده کنید')
+  return 'https://drive.usercontent.google.com/download?id='+id+'&export=download&confirm=t'
+}
+const sourceKey='mini-gram-public-manifest'
+$('source').value=localStorage.getItem(sourceKey)||$('source').value
+$('public').onclick=()=>run(async signal=>{
+  const match=$('source').value.trim().match(/^(?:https:\/\/drive\.google\.com\/file\/d\/)?([\w-]{10,160})(?:\/view(?:\?.*)?)?$/)
+  if(!match)throw Error('پیوند عمومی manifest.json را وارد کنید')
+  $('manual').replaceChildren()
+  try{
+  const r=await fetch(downloadAddress(match[1]),{headers:publicHeaders(),credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',signal})
+  if(!r.ok||r.headers.get('content-type')?.includes('text/html'))throw Error('فهرست عمومی در دسترس نیست')
+  const data=new Uint8Array(await r.arrayBuffer())
+  if(data.length>2097152)throw Error('فهرست بیش از حد بزرگ است')
+  await ingest('manifest.json',data)
+  }catch(error){
+    if(!signal.aborted)offerFiles([{file_name:'manifest.json',drive_file_id:match[1]}])
+    throw error
+  }
+  localStorage.setItem(sourceKey,match[1])
+  await refresh()
+})
+$('direct').onclick=()=>run(async signal=>{
+  if(!selected().length)throw Error('بازهٔ معتبر انتخاب کنید')
+  for(const m of selected()){
+    signal.throwIfAborted()
+    if(local(m))await req(store('installed','readwrite').put(m,m.month))
+    else try{
+      $('manual').replaceChildren()
+      await drive(m,null,signal)
+    }catch(error){
+      if(!signal.aborted)offerFiles(selected().filter(x=>!local(x)))
+      throw error
+    }
+    await refresh()
+  }
+})
 async function run(task){
   if(aborter)return
   aborter=new AbortController()
@@ -226,6 +289,7 @@ $('files').onchange=e=>{
   const input=[...e.target.files].sort((a,b)=>Number(b.name==='manifest.json')-Number(a.name==='manifest.json'))
   e.target.value=''
   run(async signal=>{
+    $('manual').replaceChildren()
     for(const f of input){
       signal.throwIfAborted()
       say('در حال ورود • '+f.name)

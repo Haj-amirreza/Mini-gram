@@ -1,0 +1,31 @@
+name: Native emulator retest
+on:
+  push:
+    branches: [main]
+    paths: [test/native-smoke.sh, .github/workflows/native-retest.yml]
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 53206378663
+          github-token: ${{ github.token }}
+          name: Native-x86_64
+          path: out
+      - run: echo '53acce386d804acfa7cca255b502b410402e062903a446eee11c1a5baaa8963b  out/native.apk' | sha256sum -c -
+      - run: bash test/native-smoke.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Native-evidence
+          path: evidence
+          retention-days: 3

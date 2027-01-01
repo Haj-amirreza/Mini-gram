@@ -65,7 +65,15 @@ if match(docs,'NativeTest') is None:
     subprocess.run(['adb','shell','input','tap','68','135'],check=True)
     tap(match(screen('drawer'),'Downloads'))
     docs=screen('downloads')
-tap(match(docs,'NativeTest'))
-tap(match(screen('channels'),'Mini Sample'))
+# DocumentsUI can ignore a tap on the text child of a grid cell.
+# This dedicated emulator contains exactly one synthetic import file.
+assert match(docs,'NativeTest') is not None
+subprocess.run(['adb','shell','input','keyevent','20','20','20','20','20','66'],check=True)
+channels=screen('channels')
+if match(channels,'NativeTest') is not None:
+    subprocess.run(['adb','shell','input','keyevent','61','20','20','20','66'],check=True)
+    channels=screen('retry')
+assert match(channels,'Mini Sample') is not None
+tap(match(channels,'Mini Sample'))
 assert match(screen('message'),'آزمایشی') is not None
 PY

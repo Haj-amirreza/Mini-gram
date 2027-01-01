@@ -35,24 +35,64 @@ public class OfflineArchiveFragment extends BaseFragment {
     boolean running;
     volatile boolean dead;
     EditText searchBox;
+    String channelTitle="",initialMonth="";
+    private void showChannel(String[] row){
+        OfflineArchiveFragment detail=new OfflineArchiveFragment();
+        detail.channel=row[0];
+        detail.channelTitle=row[1];
+        detail.initialMonth=archive.filterMonth;
+        presentFragment(detail);
+    }
+    private void profile(){
+        if(channel.isEmpty()||running)return;
+        String[] totals=archive.db.rows("SELECT count(*),count(distinct month),sum(case when path<>'' then 1 else 0 end) FROM messages WHERE channel=?",channel).get(0);
+        showDialog(new AlertDialog.Builder(getContext()).setTitle(channelTitle).setMessage(
+            "شناسه • "+channel+"\nپیام‌ها • "+totals[0]+"\nماه‌ها • "+totals[1]+"\nپیوست‌ها • "+totals[2])
+            .setPositiveButton("بستن",null).create());
+    }
+    private void folder(String[] row){
+        if(running)return;
+        EditText input=new EditText(getContext());
+        input.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
+        input.setSingleLine();input.setHint("نام پوشه");input.setText(row[2]);
+        showDialog(new AlertDialog.Builder(getContext()).setTitle(row[1]).setView(input)
+            .setPositiveButton("ذخیره",(d,i)->{
+                String name=input.getText().toString().trim();
+                if(name.isEmpty())archive.db.exec("DELETE FROM folders WHERE peer=?",row[0]);
+                else archive.db.exec("INSERT OR REPLACE INTO folders VALUES(?,?)",row[0],name);
+                archive.folder="";page=0;refresh();
+            }).setNegativeButton("لغو",null).create());
+    }
+    private void themes(){
+        String[] keys={"Blue","Day","Night","Dark Blue"};
+        showDialog(new AlertDialog.Builder(getContext()).setTitle("ظاهر").setItems(
+            new String[]{"کلاسیک","روز","شب","آبی تیره"},(d,i)->{
+                Theme.ThemeInfo theme=Theme.getTheme(keys[i]);
+                if(theme!=null&&!running){
+                    Theme.applyTheme(theme);
+                    getParentActivity().recreate();
+                }
+            }).create());
+    }
     @Override public boolean onBackPressed(boolean invoked){
         if(!super.onBackPressed(invoked))return false;
-        if(!channel.isEmpty()||!query.isEmpty()||archive.media!=0||page!=0){
-            if(invoked){channel="";query="";archive.media=0;page=0;searchBox.setText("");refresh();}
+        if(!query.isEmpty()||archive.media!=0||page!=0){
+            if(invoked){query="";archive.media=0;page=0;searchBox.setText("");refresh();}
             return false;
         }
         return true;
     }
     void settings(){
         showDialog(new AlertDialog.Builder(getContext()).setTitle("تنظیمات آرشیو").setItems(
-            new String[]{"وارد کردن ZIP، JSON یا فهرست از دستگاه یا Drive","پوشه‌ها","همهٔ پیام‌ها","عکس‌ها","صدا","اسناد"},(d,i)->{
+            new String[]{"وارد کردن ZIP، JSON یا فهرست از دستگاه یا Drive","پوشه‌ها","همهٔ پیام‌ها","عکس‌ها","صدا","اسناد","ظاهر"},(d,i)->{
                 if(i==0){status.performClick();return;}
                 if(running)return;
+                if(i==6){themes();return;}
                 if(i==1){
                     List<String> names=new ArrayList<>();names.add("همهٔ پوشه‌ها");
-                    for(String[] f:archive.db.rows("SELECT DISTINCT category FROM messages WHERE category<>'' ORDER BY category")) names.add(f[0]);
+                    for(String[] f:archive.db.rows("SELECT DISTINCT coalesce(f.name,m.category) AS categoryName FROM messages m LEFT JOIN folders f ON f.peer=m.channel WHERE coalesce(f.name,m.category)<>'' ORDER BY categoryName")) names.add(f[0]);
                     showDialog(new AlertDialog.Builder(getContext()).setTitle("پوشه‌ها").setItems(names.toArray(new String[0]),(dialog,n)->{
-                        archive.folder=n==0?"":names.get(n);channel="";page=0;archive.media=0;refresh();
+                        archive.folder=n==0?"":names.get(n);page=0;archive.media=0;refresh();
                     }).create());
                 }else{archive.media=i-2;page=0;refresh();}
             }).create());
@@ -61,9 +101,14 @@ public class OfflineArchiveFragment extends BaseFragment {
         LocaleController.isRTL=true;
         actionBar.createMenu().addItem(81,org.telegram.messenger.R.drawable.msg_settings).setContentDescription("تنظیمات");
         actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick(){
-            @Override public void onItemClick(int id){if(id==81)settings();}
+            @Override public void onItemClick(int id){if(id==81)settings();else if(id==-1)finishFragment();}
         });
-        actionBar.setTitle("Mini Gram • آرشیو آفلاین");
+        actionBar.setTitle(channel.isEmpty()?"Mini Gram Native":channelTitle);
+        actionBar.setSubtitle(channel.isEmpty()?"آرشیو آفلاین":"نمایهٔ کانال");
+        if(!channel.isEmpty()){
+            actionBar.setBackButtonImage(org.telegram.messenger.R.drawable.ic_ab_back);
+            actionBar.setTitleActionRunnable(this::profile);
+        }
         if(archive==null){
             sql=c.openOrCreateDatabase("offline_archive.db",0,null);
             archive=new Archive(new Archive.DB(){
@@ -85,6 +130,12 @@ public class OfflineArchiveFragment extends BaseFragment {
                     return result;
                 }
             },new File(c.getFilesDir(),"archive_media"));
+            archive.filterMonth=initialMonth;
+            archive.db.exec("CREATE TABLE IF NOT EXISTS catalog(id INTEGER PRIMARY KEY, body TEXT)");
+            List<String[]> saved=archive.db.rows("SELECT body FROM catalog WHERE id=1");
+            if(!saved.isEmpty())try{
+                catalog=new Months(archive,new ByteArrayInputStream(saved.get(0)[0].getBytes("UTF-8")));
+            }catch(Exception ignored){archive.db.exec("DELETE FROM catalog");}
         }
         LinearLayout layout=new LinearLayout(c);
         layout.setOrientation(LinearLayout.VERTICAL);
@@ -180,7 +231,7 @@ public class OfflineArchiveFragment extends BaseFragment {
         if(dead||running)return;
         rows.removeAllViews();
         if(archive.media!=0)cell(rows,"بازگشت از فیلتر پیوست",v->{archive.media=0;page=0;refresh();});
-        if(!archive.folder.isEmpty())cell(rows,"پوشه • "+archive.folder+" • نمایش همه",v->{archive.folder="";page=0;channel="";refresh();});
+        if(!archive.folder.isEmpty())cell(rows,"پوشه • "+archive.folder+" • نمایش همه",v->{archive.folder="";page=0;refresh();});
         cell(rows,"Drive • انتخاب بازهٔ ماهانه",v->{
             if(running)return;
             GoogleSignInOptions options=new GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
@@ -207,21 +258,23 @@ public class OfflineArchiveFragment extends BaseFragment {
                 names[i++]=label(m[0])+" • "+m[1]+" • "+coverage;
             }
             showDialog(new AlertDialog.Builder(getContext()).setItems(names,(dialog,n)->{
-                archive.filterMonth=n==0?"":months.get(n-1)[0];page=0;channel="";refresh();
+                archive.filterMonth=n==0?"":months.get(n-1)[0];page=0;refresh();
             }).create());
         });
         if(!archive.filterMonth.isEmpty())cell(rows,"حذف "+label(archive.filterMonth),v->{
             String key=archive.filterMonth;
             showDialog(new AlertDialog.Builder(getContext()).setMessage("فقط "+label(key)+" حذف شود؟")
-                .setPositiveButton("حذف",(dialog,n)->{if(!running){archive.removeMonth(key);archive.filterMonth="";page=0;channel="";refresh();}})
+                .setPositiveButton("حذف",(dialog,n)->{if(!running){archive.removeMonth(key);archive.filterMonth="";page=0;refresh();}})
                 .setNegativeButton("لغو",null).create());
         });
-        if(!channel.isEmpty())cell(rows,"بازگشت به کانال‌ها",v->{channel="";page=0;refresh();});
+        if(!channel.isEmpty())cell(rows,"نمایهٔ کانال",v->profile());
         if(page>0)cell(rows,"صفحهٔ قبل",v->{page--;refresh();});
         List<String[]> data=archive.list(channel,query,page*100);
         for(String[] r:data){
             if(archive.media==0&&channel.isEmpty()&&!Archive.normalize(query).matches("(?s).*[\\p{L}\\p{N}].*")){
-                cell(rows,r[2]+"  "+r[1]+" • "+r[3],v->{channel=r[0];page=0;refresh();});
+                TextSettingsCell item=cell(rows,r[1],v->showChannel(r));
+                item.setTextAndValue(r[1],r[3],true);
+                item.setOnLongClickListener(v->{folder(r);return true;});
             }else{
                 TextBlockCell text=new TextBlockCell(rows.getContext());
                 text.setText(r[0]+"\n"+r[1]+(r[2].isEmpty()?"":"\n"+r[2]+(r[3].isEmpty()?" • موجود نیست":"")),true);
@@ -271,12 +324,20 @@ public class OfflineArchiveFragment extends BaseFragment {
                     }
                     try(InputStream in=resolver.openInputStream(uri)){
                         if(name.equals("manifest.json")){
-                            catalog=new Months(archive,in);
+                            ByteArrayOutputStream bytesIn=new ByteArrayOutputStream();
+                            byte[] buffer=new byte[8192];
+                            for(int n;(n=in.read(buffer))>=0;){
+                                if(bytesIn.size()+n>2097152)throw new IOException("Oversize catalog");
+                                bytesIn.write(buffer,0,n);
+                            }
+                            catalog=new Months(archive,new ByteArrayInputStream(bytesIn.toByteArray()));
+                            archive.db.exec("INSERT OR REPLACE INTO catalog VALUES(1,?)",bytesIn.toString("UTF-8"));
                             queue.remove();
                             continue;
                         }
                         if(catalog!=null && name.matches("Telegram-[0-9]{4}-[0-9]{2}[.]zip") && catalog.items.containsKey(name.substring(9,16))){
                             String key=name.substring(9,16);
+                            if(catalog.installed(key)){queue.remove();continue;}
                             catalog.sync((id,file,offset)->{
                                 while(offset>0){
                                     long n=in.skip(offset);

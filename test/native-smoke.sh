@@ -40,3 +40,32 @@ sleep 2
 adb exec-out screencap -p >evidence/settings.png
 adb shell uiautomator dump /sdcard/window.xml
 adb exec-out cat /sdcard/window.xml |grep -q ZIP
+cat >"$RUNNER_TEMP/NativeTest.json" <<'JSON'
+{"id":45,"name":"Mini Sample","messages":[{"id":4,"date":"2026-04-01T10:00:00+03:30","text":"سلام آزمایشی"}]}
+JSON
+adb push "$RUNNER_TEMP/NativeTest.json" /sdcard/Download/
+adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/NativeTest.json
+python3 - <<'PY'
+import xml.etree.ElementTree as ET,subprocess,time,re
+def screen(name):
+    time.sleep(2)
+    subprocess.run(['adb','shell','uiautomator','dump','/sdcard/window.xml'],check=True)
+    xml=subprocess.check_output(['adb','exec-out','cat','/sdcard/window.xml'])
+    open('evidence/'+name+'.xml','wb').write(xml)
+    open('evidence/'+name+'.png','wb').write(subprocess.check_output(['adb','exec-out','screencap','-p']))
+    return list(ET.fromstring(xml).iter('node'))
+def match(nodes,label):
+    return next((n for n in nodes if label in n.get('text','') or label in n.get('content-desc','')),None)
+def tap(n):
+    x,y,r,b=map(int,re.findall(r'\d+',n.attrib['bounds']))
+    subprocess.run(['adb','shell','input','tap',str((x+r)//2),str((y+b)//2)],check=True)
+tap(match(screen('menu'),'ZIP'))
+docs=screen('picker')
+if match(docs,'NativeTest') is None:
+    subprocess.run(['adb','shell','input','tap','68','135'],check=True)
+    tap(match(screen('drawer'),'Downloads'))
+    docs=screen('downloads')
+tap(match(docs,'NativeTest'))
+tap(match(screen('channels'),'Mini Sample'))
+assert match(screen('message'),'آزمایشی') is not None
+PY

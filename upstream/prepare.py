@@ -64,3 +64,39 @@ section(buildvars, '    public static String APP_HASH ', '\n', '''    public sta
 for name in ('messenger/FirebasePhoneNumberVerificationHelper.java','messenger/PasskeysController.java','ui/LoginActivity.java'):
     p=target.parent/name
     p.write_text(p.read_text().replace('BuildVars.APP_ID','BuildVars.unavailableAppId()').replace('BuildVars.APP_HASH','BuildVars.unavailableAppHash()'))
+# The offline viewer never requests map, safety or external authentication services.
+import re
+clean,n = re.subn(r'<meta-data\s+android:name="com.google.android.maps.v2.API_KEY"[^>]*/>', '', manifest.read_text())
+assert n==1
+manifest.write_text(clean)
+for field in ('SAFETYNET_KEY','GOOGLE_AUTH_CLIENT_ID','HUAWEI_APP_ID'):
+    section(buildvars, '    public static String '+field+' ', '\n', '    public static String '+field+';')
+replace(gradle,'debuggable true','debuggable false')
+replace(gradle,'jniDebuggable true','jniDebuggable false')
+# Keep only the launcher externally reachable among Telegram's own entry points.
+from xml.etree import ElementTree as ET
+android='http://schemas.android.com/apk/res/android'
+tools='http://schemas.android.com/tools'
+ET.register_namespace('android',android)
+ET.register_namespace('tools',tools)
+a='{'+android+'}'
+remove=set()
+for file in (lib/'src/main/AndroidManifest.xml',app/'src/main/AndroidManifest.xml',manifest):
+    tree=ET.parse(file)
+    rootNode=tree.getroot()
+    for item in list(rootNode.findall('uses-permission')):
+        name=item.get(a+'name','')
+        if re.search(r'\.(?:CALL_PHONE|REQUEST_INSTALL_PACKAGES|GET_ACCOUNTS|AUTHENTICATE_ACCOUNTS|MANAGE_ACCOUNTS|CAMERA|RECORD_AUDIO|READ_MEDIA_\w+|(?:READ|WRITE)_(?:CONTACTS|EXTERNAL_STORAGE|CALL_LOG|PHONE_NUMBERS|PHONE_STATE)|ACCESS_(?:COARSE|FINE|MEDIA)_LOCATION|BLUETOOTH_CONNECT|POST_NOTIFICATIONS|RECEIVE_BOOT_COMPLETED)$',name):
+            remove.add(name)
+            rootNode.remove(item)
+    for component in rootNode.find('application'):
+        name=component.get(a+'name','')
+        if name=='org.telegram.ui.LaunchActivity' and component.tag=='activity':
+            for f in component.findall('intent-filter'):
+                component.remove(f)
+        elif name!='org.telegram.messenger.DefaultIcon' and component.get(a+'exported')=='true':
+            component.set(a+'exported','false')
+    if file==manifest:
+        for name in sorted(remove):
+            ET.SubElement(rootNode,'uses-permission',{a+'name':name,'{'+tools+'}node':'remove'})
+    tree.write(file,encoding='utf-8',xml_declaration=True)

@@ -15,3 +15,7 @@ GitHub metadata and source snapshots checked at the revisions below. The supplie
 | [fflate 0.8.2](https://github.com/101arrowz/fflate/tree/v0.8.2) | MIT | Local UMD build in web/fflate.js, license included. |
 
 Web code is GPL v3. Android additions are GPL v2 or later. Maintain source availability including matching upstream dependencies, notices and build scripts with distributions. Before distributing an APK configure independent application identity, icon, signing, API ID and Firebase configuration per the upstream README. Never commit secrets. No Telegram network or downloader is required for the archive parser. The upstream host still contains its own network services.
+
+## Standalone Android preview
+
+The APK built by build-offline.sh uses the native/ sources plus Archive and Months. Based on [Telegram Android 6121048](https://github.com/DrKLO/Telegram/tree/6121048fa20114a8a44534ffad0758a5587be63d/TMessagesProj/src/main), GPL v2 or later. The four .attheme files are from assets. ic_ab_back, msg_add, msg_folders, msg_search and msg_theme are from res/drawable-xxhdpi. TextBlockCell and CubicBezierInterpolator were adapted from java/org/telegram/ui/Cells and java/org/telegram/ui/Components. The standalone build does not include Telegram network services or the upstream client shell. Gson 2.10.1 is included under [Apache 2.0](licenses/GSON-LICENSE.txt).

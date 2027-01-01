@@ -1,11 +1,29 @@
-# Android development
+# Mini Gram standalone Android preview
 
-Use a dedicated build directory. Run ./android.sh from the repository root on a Linux host with Git, Python 3, JDK 21, Android SDK 36, build tools 36.0.0, NDK 27.2.12479018 and CMake 3.22.1. Set ANDROID_HOME. Allow ample space for Telegram, 26 submodules, Gradle and four native ABIs. The script checks out the pinned Telegram source into .build/Telegram, applies the source changes and calls :TMessagesProj_AppStandalone:assembleAfatDebug. TELEGRAM_DIR may point to a dedicated copy of that revision. The script modifies that copy. For a non-Git source tree all submodules must already be present.
+This build is a native offline archive reader. It uses the shared Archive and Months classes. The separate [full Telegram host integration](UPSTREAM.md) remains available as source. This APK uses selected Telegram Android code and assets. It does not contain the entire Telegram app or claim Telegram Premium entitlement.
 
-The target package is org.minigram.archive.web. Configure your own matching Firebase and Android OAuth registrations including the signing certificate outside version control. Follow the upstream README for API identifiers and signing. Telegram’s supplied dummy configuration is not suitable for shipping. Change branding and use a unique launcher icon before distributing. Provide corresponding source, GPL notices, submodule revisions and build scripts with any APK. No APK is included here.
+## Building
 
-Launch without an active Telegram account. OfflineArchiveFragment replaces getClientNotActivatedFragment in LaunchActivity. This host still contains upstream networking and login code. No guarantee of zero background traffic. Use airplane mode when testing offline. The fragment uses Telegram components in a custom archive screen. It does not reuse DialogsActivity or ChatActivity.
+Use Linux with JDK 21, Android platform 36, build-tools 36.0.0, curl, zip and OpenSSL. Set ANDROID_HOME to the SDK directory and put the JDK tools on PATH. The SDK components can be installed using sdkmanager on an authorized SDK installation.
 
-Start with local documents. Choose manifest.json first, then pick one or more monthly ZIPs via the system picker. The local catalog currently lives for the fragment lifetime. Files can also be imported without a manifest and coverage will be unknown. A tap on the busy row requests pause. Tap after a failure to retry the queued item or hold to clear the local queue. For verified months the transfer resumes from the partial file. Unversioned imports restart the interrupted file. Search with Enter. Open attachments using a local viewer via a temporary FileProvider grant.
+    sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+    ./run.sh
+    ./build-offline.sh
 
-Drive is optional. The sign-in flow requests drive.file and account email. The public folder link alone does not guarantee file access under this scope. Use the system picker if Drive has not granted access to the app. Choose a first and last month. Re-select the range after a failure. A matching hash skips transfer. This is user-initiated sync only. The app does not upload archives. No OAuth credentials are stored in this repository.
+The output is dist/Mini-Gram.apk, package org.minigram.archive, min SDK 26. The standalone Java build does not require the NDK or Google services. The script uses aapt2, javac, D8, zipalign and apksigner. It generates a fresh local preview signing key in a temporary directory for each build. APKs from different builds cannot be installed over one another. Keep source archives backed up, since uninstalling removes local data. Before any production updates configure persistent owner-controlled signing outside Git. There is no signing key in the repo.
+
+The Offline APK workflow runs equivalent checks. Its artifacts are preview builds signed independently of the locally delivered file. Use bash test/android-smoke.sh on a single test emulator free of prior builds. It installs the APK, launches the activity, inspects the UI and reopens it.
+
+## Account and files
+
+Open Add. Choose a ZIP or manifest.json in Android’s system document picker. Select the Drive provider and account in the picker, if available. The folder shortcut opens the user-specified folder externally. It grants Mini Gram no directory access. If Drive is not installed or the folder is not available in the picker, save the file in Downloads and select it there.
+
+Pick the manifest before the ZIP or select both in the same batch. A validated catalog is saved locally. Select a month and then choose its exact Telegram-YYYY-MM.zip name. The system can also return multiple files. The app verifies size and SHA-256 against the catalog, retains partial transfers and skips verified months. Resume by reselecting the same file after a restart. A provider may have already downloaded or repeated bytes when serving the stream. This workflow does not guarantee HTTP Range at the Drive provider. No background synchronization, password capture, Drive token, Telegram login or INTERNET permission. No directory-wide read permission. Import an updated manifest manually to see revisions.
+
+Without a catalog, raw JSON, JSONL and ZIP still use message IDs and content hashes. There is no independent expected hash or completeness guarantee. Use trusted archives. The SQLite database, media and catalog are in app-private storage without additional application-level encryption. External viewers explicitly selected for a document receive read access to that one content URI.
+
+Long-press a channel to set a local folder. Leave the field empty to restore the source category. Filter by month, folder or Persian word prefix. Tap the palette to choose one of four Telegram Android themes. Tap an attached photo or voice to preview it. Voice controls include pause, seeking and speed. Availability of specific codecs and external PDF/document viewers depends on the device.
+
+## Notices
+
+Telegram Android 6121048fa20114a8a44534ffad0758a5587be63d, GPL v2 or later. The files under native/assets are the original day, night, arctic and darkblue theme files. The five xxhdpi icons are unmodified Telegram resources. TextBlockCell is adapted from the original Android cell to use framework layout and colors. CubicBezierInterpolator omits the unused AndroidX-only preset. ArchiveActivity, Documents and the launcher icon are new. See [source audit](SOURCES.md) and the included GPL license. Gson 2.10.1 is Apache 2.0 licensed. The Android source package includes its license. Keep the corresponding source available with the APK.

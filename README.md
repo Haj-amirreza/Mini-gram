@@ -2,8 +2,10 @@
 
 آرشیو محلی غیررسمی با دو مسیر اجرا. برای وضعیت واقعی ساخت و محدودیت‌ها [گزارش تست](STATUS.md) را ببینید.
 
+- [ساخت و دانلود APK آزمایشی](https://github.com/Haj-amirreza/Mini-gram/actions/workflows/offline.yml) از قسمت Artifacts با ورود به GitHub. امضای هر ساخت جداست.
+- [اجرای وب](https://haj-amirreza.github.io/Mini-gram/) و [دانلود HTML مستقل](https://github.com/Haj-amirreza/Mini-gram/raw/refs/heads/main/dist/Mini-Gram.html)
 - [دانلود بستهٔ وب](https://github.com/Haj-amirreza/Mini-gram/raw/refs/heads/main/dist/Mini-Gram-Web.zip) و [راهنمای اجرا](web/README.md)
-- [دانلود بستهٔ سورس اندروید](https://raw.githubusercontent.com/Haj-amirreza/Mini-gram/main/dist/Mini-Gram-Android-Source.zip) و [کد افزونهٔ اندروید](src/) و [ساخت روی سورس رسمی تلگرام](docs/ANDROID.md)
+- [دانلود بستهٔ سورس اندروید](https://raw.githubusercontent.com/Haj-amirreza/Mini-gram/main/dist/Mini-Gram-Android-Source.zip) و [کد افزونهٔ اندروید](src/) و [ساخت نسخهٔ مستقل](docs/ANDROID.md) و [مسیر سورس کامل](docs/UPSTREAM.md)
 - [قرارداد مشترک ماهانه](docs/ARCHIVE_FORMAT.md) و [مجوز منابع](docs/SOURCES.md)
 
 برای آزمودن هستهٔ اندروید روی رایانه با Java 21 و curl از دستور زیر استفاده کنید. بار اول وابستگی‌ها را با کنترل SHA-256 دانلود می‌کند.

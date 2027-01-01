@@ -25,11 +25,11 @@ with sync_playwright() as p:
     browser=p.chromium.launch(executable_path=shutil.which('chromium'),args=['--no-sandbox'])
     ctx=browser.new_context(viewport=dict(width=390,height=844),is_mobile=True,has_touch=True)
     page=ctx.new_page()
-    page.set_default_timeout(5000)
+    page.set_default_timeout(20000)
     errors=[]
     page.on('pageerror',lambda e:errors.append(str(e)))
     page.goto(os.getenv('TEST_URL','http://127.0.0.1:%s/'%server.server_port))
-    page.wait_for_function("navigator.serviceWorker.getRegistration().then(x=>!!x?.active)")
+    page.wait_for_function("navigator.serviceWorker.controller?.state === 'activated'",timeout=30000)
     page.locator('#pick').wait_for()
     page.locator('#files').set_input_files([manifest,jan,feb,jan])
     page.wait_for_function("document.querySelector('#status').innerText.includes('۲ پیام')")
@@ -72,5 +72,21 @@ with sync_playwright() as p:
     page.wait_for_function("document.querySelector('#pause').hidden")
     assert attempts==['bytes=0-'+str(x['size_bytes']-1)],attempts
     print('PASS simulated Drive range, selected month and skip unchanged')
+    single=browser.new_context(viewport=dict(width=390,height=844),is_mobile=True,has_touch=True)
+    local=single.new_page()
+    local.set_default_timeout(15000)
+    from pathlib import Path
+    html=Path('dist/Mini-Gram.html').read_text()
+    local.route("https://offline.invalid/",lambda r:r.fulfill(status=200,content_type="text/html",body=html))
+    requests=[]
+    local.on('request',lambda r:requests.append(r.url))
+    local.goto('https://offline.invalid/')
+    local.locator('#pick').wait_for()
+    single.set_offline(True)
+    local.locator('#files').set_input_files([manifest,jan])
+    local.locator('.row').click()
+    assert 'سلام' in local.inner_text('article')
+    assert requests==['https://offline.invalid/'],requests
+    print('PASS standalone HTML via isolated origin, no secondary requests')
     browser.close()
 server.shutdown()

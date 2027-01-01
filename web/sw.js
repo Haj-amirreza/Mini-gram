@@ -1,5 +1,15 @@
-const cacheName='mini-gram-v1'
-self.oninstall=e=>e.waitUntil(caches.open(cacheName).then(c=>c.addAll(['./','index.html','app.js','fflate.js','pattern.svg','tgico.woff'])))
+const cacheName='mini-gram-v2'
+const assets=['./','index.html','app.js','fflate.js','pattern.svg','tgico.woff']
+self.oninstall=e=>e.waitUntil((async()=>{
+  const cache=await caches.open(cacheName)
+  await cache.addAll(assets.map(path=>new Request(new URL(path,self.registration.scope),{cache:'reload'})))
+  await self.skipWaiting()
+})())
+self.onactivate=e=>e.waitUntil((async()=>{
+  await self.clients.claim()
+  await caches.delete('mini-gram-v1')
+})())
 self.onfetch=e=>{
- if(e.request.url.startsWith(self.registration.scope))e.respondWith(caches.open(cacheName).then(async c=>(await c.match(e.request))||fetch(e.request)))
+  if(e.request.method==='GET'&&e.request.url.startsWith(self.registration.scope))
+    e.respondWith(caches.open(cacheName).then(async cache=>(await cache.match(e.request,{ignoreSearch:true}))||fetch(e.request)))
 }

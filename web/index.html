@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,"><title>Mini Gram • آرشیو آفلاین</title>
+<style>
+@font-face{font-family:tg;src:url(tgico.woff)}
+*{box-sizing:border-box}body{margin:0;font:16px/1.7 system-ui,sans-serif;color:#19232b;background:#e6edf1}
+main{max-width:760px;margin:auto;background:white;min-height:100vh}
+header{background:#517fa3;color:white;position:sticky;top:0;z-index:1;box-shadow:0 1px 5px #0003}
+nav,.line,.row{display:flex;align-items:center;gap:12px;padding:8px 14px}
+strong{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+button,input,select{font:inherit;color:inherit;border:0;background:transparent;max-width:100%}button,select{cursor:pointer}
+button{padding:6px 10px;border-radius:9px}button:hover{background:#80808019}
+i{font:24px tg;vertical-align:middle}input[type=search]{width:100%;padding:8px 16px;background:#eef3f6;border-radius:23px}
+.line{flex-wrap:wrap;gap:6px;border-bottom:1px solid #ddd;color:#2879b7}
+small,output{display:block;color:#60798b;font-size:14px}output{padding:5px 16px}
+.row{text-align:start;width:100%;border-bottom:1px solid #edf0f1;border-radius:0;min-height:76px}
+.row b{flex:none;display:grid;place-items:center;width:53px;height:53px;border-radius:50%;color:white;font-size:21px}
+.row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.chat{background:linear-gradient(135deg,#b8d7c1aa,#dfe7bbaa),url(pattern.svg) center/440px,#b2ccb9;padding:12px;min-height:80vh}
+article{padding:8px 14px;border-radius:14px 14px 3px 14px;background:white;margin-bottom:7px;width:fit-content;max-width:94%;white-space:pre-wrap;overflow-wrap:anywhere;box-shadow:0 1px 2px #0002}
+article b,a{color:#2879b7;display:block}img,audio{display:block;max-width:100%;max-height:360px}#blank{text-align:center;padding:14vh 20px;color:#526d80}#blank i{font-size:58px;color:#4c98cc}#blank button,#sync{background:#268ad0;color:white;padding:9px 20px;border-radius:24px}#blank p{margin:4px auto 22px}#blank h3{margin:16px auto 0}select{background:white;padding:5px}#remove{color:#be4141}
+</style>
+<main>
+<header><nav><button id="home" aria-label="بازگشت به کانال‌ها"><i>&#xe919;</i></button><strong id="title">آرشیو آفلاین</strong><button id="add" aria-label="افزودن آرشیو"><i>&#xe957;</i> افزودن</button></nav></header>
+<input hidden multiple type="file" id="files" accept=".zip,.json,.jsonl,.pdf,.jpg,.jpeg,.png,.ogg,.opus,.doc,.docx,.webp">
+<div class="line"><input type="search" id="q" placeholder="جست‌وجوی پیام‌ها و کانال‌ها"></div>
+<div class="line"><select id="month" aria-label="ماه"></select><select id="category" aria-label="دسته"></select><button hidden id="remove">حذف ماه</button><button id="catalog">فهرست Drive</button><button id="pause" hidden>توقف</button></div>
+<section id="downloads" hidden><div class="line">از<select id="start"></select>تا<select id="end"></select><button id="sync">دریافت از Drive</button></div><output id="summary"></output></section>
+<output id="status" aria-live="polite"></output>
+<section id="feed"></section>
+<section id="blank" hidden><i>&#xe973;</i><h3>آرشیو شما روی همین دستگاه</h3><p>فایل ماهانه، خروجی تلگرام یا manifest.json را انتخاب کنید.</p><button id="pick">انتخاب فایل</button></section>
+</main>
+<script src="fflate.js"></script><script src="app.js"></script>
+</html>

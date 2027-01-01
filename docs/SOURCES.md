@@ -1,0 +1,17 @@
+# Source audit
+
+GitHub metadata and source snapshots checked at the revisions below. The supplied channel pages at t.me/s/designers, t.me/s/Linuxor and t.me/s/RepoFA loaded. No rights to redistribute channel material were inferred and no posts were bundled.
+
+| Repository and revision | License | Use |
+|---|---|---|
+| [DrKLO/Telegram](https://github.com/DrKLO/Telegram/tree/6121048fa20114a8a44534ffad0758a5587be63d) and [TelegramMessenger/Telegram-Android](https://github.com/TelegramMessenger/Telegram-Android) | GPL v2, relevant files v2 or later | Both resolved to 6121048fa201, Android 13.5.0. android.sh modifies the unactivated startup fragment and provider paths. Uses Telegram BaseFragment, ActionBar, TextSettingsCell and TextBlockCell. Upstream sources and submodules fetched at build time. |
+| [tdesktop](https://github.com/telegramdesktop/tdesktop/tree/cde7daa989b4) | GPL v3 | C++ desktop. Format reference only, see [export schema](https://core.telegram.org/import-export). |
+| [Web K](https://github.com/morethanwords/tweb/tree/1ae8c3d000d58329e23e92a64edfe5a7ca48c83e) | GPL v3 | web/pattern.svg and tgico.woff from public/assets/img and public/assets/fonts. Icon mapping from src/icons.ts and adapted peer colors from src/lib/appManagers/utils/peers/getPeerColorById.ts, Eduard Kuzmenko and contributors. The Solid/MTProto app is not bundled. |
+| [botnick/telegram-media-downloader](https://github.com/botnick/telegram-media-downloader/tree/856c73dc0dc3) | MIT | Go downloader, excluded |
+| [zsv555/telegram-media-downloader](https://github.com/zsv555/telegram-media-downloader/tree/f8d98e89fcb3) | MIT per LICENSE, API NOASSERTION | Python downloader, excluded |
+| [Retro-Zero/telegram-export-md](https://github.com/Retro-Zero/telegram-export-md/tree/a15e60d263ee) | MIT | Python Markdown conversion, excluded |
+| [hoelee/telegram-backup-downloader](https://github.com/hoelee/telegram-backup-downloader/tree/663e1892622c) | Apache 2.0 | Python downloader, excluded |
+| [mozilla/pdf.js](https://github.com/mozilla/pdf.js/tree/c69d3953dcf1) | Apache 2.0 | JS PDF viewer excluded. Use local PDF handler. |
+| [fflate 0.8.2](https://github.com/101arrowz/fflate/tree/v0.8.2) | MIT | Local UMD build in web/fflate.js, license included. |
+
+Web code is GPL v3. Android additions are GPL v2 or later. Maintain source availability including matching upstream dependencies, notices and build scripts with distributions. Before distributing an APK configure independent application identity, icon, signing, API ID and Firebase configuration per the upstream README. Never commit secrets. No Telegram network or downloader is required for the archive parser. The upstream host still contains its own network services.

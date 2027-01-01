@@ -12,3 +12,5 @@ manifest.json
 *.apk
 *.idsig
 *.p12
+
+/tg/

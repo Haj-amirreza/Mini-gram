@@ -34,7 +34,35 @@ public class OfflineArchiveFragment extends BaseFragment {
     int page;
     boolean running;
     volatile boolean dead;
+    EditText searchBox;
+    @Override public boolean onBackPressed(boolean invoked){
+        if(!super.onBackPressed(invoked))return false;
+        if(!channel.isEmpty()||!query.isEmpty()||archive.media!=0||page!=0){
+            if(invoked){channel="";query="";archive.media=0;page=0;searchBox.setText("");refresh();}
+            return false;
+        }
+        return true;
+    }
+    void settings(){
+        showDialog(new AlertDialog.Builder(getContext()).setTitle("تنظیمات آرشیو").setItems(
+            new String[]{"وارد کردن ZIP، JSON یا فهرست از دستگاه یا Drive","پوشه‌ها","همهٔ پیام‌ها","عکس‌ها","صدا","اسناد"},(d,i)->{
+                if(i==0){status.performClick();return;}
+                if(running)return;
+                if(i==1){
+                    List<String> names=new ArrayList<>();names.add("همهٔ پوشه‌ها");
+                    for(String[] f:archive.db.rows("SELECT DISTINCT category FROM messages WHERE category<>'' ORDER BY category")) names.add(f[0]);
+                    showDialog(new AlertDialog.Builder(getContext()).setTitle("پوشه‌ها").setItems(names.toArray(new String[0]),(dialog,n)->{
+                        archive.folder=n==0?"":names.get(n);channel="";page=0;archive.media=0;refresh();
+                    }).create());
+                }else{archive.media=i-2;page=0;refresh();}
+            }).create());
+    }
     public View createView(Context c){
+        LocaleController.isRTL=true;
+        actionBar.createMenu().addItem(81,org.telegram.messenger.R.drawable.msg_settings).setContentDescription("تنظیمات");
+        actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick(){
+            @Override public void onItemClick(int id){if(id==81)settings();}
+        });
         actionBar.setTitle("Mini Gram • آرشیو آفلاین");
         if(archive==null){
             sql=c.openOrCreateDatabase("offline_archive.db",0,null);
@@ -60,6 +88,7 @@ public class OfflineArchiveFragment extends BaseFragment {
         }
         LinearLayout layout=new LinearLayout(c);
         layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         layout.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
         fragmentView=layout;
         status=cell(layout,"انتخاب فایل از دستگاه یا Drive",v->{
@@ -69,7 +98,7 @@ public class OfflineArchiveFragment extends BaseFragment {
                 .setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true),8271);
         });
         status.setOnLongClickListener(v->{if(!running){queue.clear();status.setText("انتخاب فایل",true);}return true;});
-        EditText search=new EditText(c);
+        EditText search=searchBox=new EditText(c);
         search.setHint("جست‌وجوی محلی • Enter");
         search.setSingleLine();
         search.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
@@ -150,6 +179,8 @@ public class OfflineArchiveFragment extends BaseFragment {
     void refresh(){
         if(dead||running)return;
         rows.removeAllViews();
+        if(archive.media!=0)cell(rows,"بازگشت از فیلتر پیوست",v->{archive.media=0;page=0;refresh();});
+        if(!archive.folder.isEmpty())cell(rows,"پوشه • "+archive.folder+" • نمایش همه",v->{archive.folder="";page=0;channel="";refresh();});
         cell(rows,"Drive • انتخاب بازهٔ ماهانه",v->{
             if(running)return;
             GoogleSignInOptions options=new GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
@@ -189,7 +220,7 @@ public class OfflineArchiveFragment extends BaseFragment {
         if(page>0)cell(rows,"صفحهٔ قبل",v->{page--;refresh();});
         List<String[]> data=archive.list(channel,query,page*100);
         for(String[] r:data){
-            if(channel.isEmpty()&&!Archive.normalize(query).matches("(?s).*[\\p{L}\\p{N}].*")){
+            if(archive.media==0&&channel.isEmpty()&&!Archive.normalize(query).matches("(?s).*[\\p{L}\\p{N}].*")){
                 cell(rows,r[2]+"  "+r[1]+" • "+r[3],v->{channel=r[0];page=0;refresh();});
             }else{
                 TextBlockCell text=new TextBlockCell(rows.getContext());

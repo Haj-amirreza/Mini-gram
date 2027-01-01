@@ -1,5 +1,5 @@
 """Patch a disposable checkout only. Never copy Telegram's signing identity."""
-import hashlib, pathlib, shutil, subprocess, sys
+import os, hashlib, pathlib, shutil, subprocess, sys
 root = pathlib.Path(sys.argv[1]).resolve()
 rev = '6121048fa20114a8a44534ffad0758a5587be63d'
 if (root/'.git').exists():
@@ -35,7 +35,9 @@ gradle=app/'build.gradle'
 section(gradle,'    signingConfigs {','    packaging {')
 for kind in ['debug','release']:
     replace(gradle,'signingConfig signingConfigs.'+kind,'signingConfig = null')
-replace(gradle,'abiFilters "armeabi-v7a", "arm64-v8a", "x86", "x86_64"','abiFilters "arm64-v8a"')
+abi=os.environ.get('NATIVE_ABI','arm64-v8a')
+assert abi in ('arm64-v8a','x86_64')
+replace(gradle,'abiFilters "armeabi-v7a", "arm64-v8a", "x86", "x86_64"',f'abiFilters "{abi}"')
 replace(gradle,'minSdk 23','minSdk 26')
 manifest=lib/'config/release/AndroidManifest_standalone.xml'
 replace(manifest,'@string/AppName','Mini Gram Native')

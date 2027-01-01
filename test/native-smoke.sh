@@ -1,0 +1,42 @@
+#!/bin/bash
+set -eu
+export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/build-tools/36.0.0:$PATH"
+export ANDROID_AVD_HOME="$RUNNER_TEMP/avds"
+pkg=org.minigram.nativeapp.web
+sdkmanager 'platform-tools' 'emulator' 'system-images;android-30;default;x86_64'
+mkdir -p "$ANDROID_AVD_HOME/Mini.avd"
+printf 'path=%s/Mini.avd\ntarget=android-30\n' "$ANDROID_AVD_HOME" >"$ANDROID_AVD_HOME/Mini.ini"
+printf '%s\n' abi.type=x86_64 hw.cpu.arch=x86_64 image.sysdir.1=system-images/android-30/default/x86_64/ hw.lcd.width=1084 hw.lcd.height=2392 hw.lcd.density=420 hw.ramSize=3072 hw.keyboard=yes tag.id=default >"$ANDROID_AVD_HOME/Mini.avd/config.ini"
+sudo chgrp "$(id -gn)" /dev/kvm
+sudo chmod g+rw /dev/kvm
+emulator -avd Mini -no-window -gpu swiftshader -no-snapshot -no-audio -no-boot-anim -no-metrics > "$RUNNER_TEMP/emulator.log" 2>&1 &
+pid=$!
+trap 'adb logcat -b crash -d |tail -80; kill "$pid" || true' EXIT
+timeout 120 adb wait-for-device
+until adb shell getprop sys.boot_completed | grep -q 1; do kill -0 "$pid"; sleep 3; done
+adb shell input keyevent 82
+adb shell svc wifi disable
+adb shell svc data disable
+export SIGN_PASS=$(openssl rand -hex 24)
+keytool -genkeypair -keystore "$RUNNER_TEMP/test.p12" -storepass:env SIGN_PASS -alias test -dname 'CN=CI Test' -keyalg RSA -validity 1
+apksigner sign --ks "$RUNNER_TEMP/test.p12" --ks-pass env:SIGN_PASS --out "$RUNNER_TEMP/test.apk" out/native.apk
+adb install --no-streaming "$RUNNER_TEMP/test.apk"
+adb shell am start -W -n "$pkg/org.telegram.ui.LaunchActivity"
+sleep 8
+adb shell pidof "$pkg"
+adb shell dumpsys meminfo "$pkg"|grep TOTAL
+mkdir -p evidence
+adb exec-out screencap -p >evidence/start.png
+adb shell uiautomator dump /sdcard/window.xml
+adb exec-out cat /sdcard/window.xml >evidence/window.xml
+grep -q 'آرشیو\|انتخاب فایل' evidence/window.xml
+python3 - <<'PY'
+import xml.etree.ElementTree as E, re, subprocess
+node=next(n for n in E.parse('evidence/window.xml').iter('node') if 'تنظیمات' in n.get('content-desc',''))
+x,y,r,b=map(int,re.findall(r'\d+',node.attrib['bounds']))
+subprocess.run(['adb','shell','input','tap',str((x+r)//2),str((y+b)//2)],check=True)
+PY
+sleep 2
+adb exec-out screencap -p >evidence/settings.png
+adb shell uiautomator dump /sdcard/window.xml
+adb exec-out cat /sdcard/window.xml |grep -q ZIP

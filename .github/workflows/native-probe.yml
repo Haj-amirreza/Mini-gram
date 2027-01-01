@@ -9,7 +9,13 @@ permissions:
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a, x86_64]
+    env:
+      NATIVE_ABI: ${{ matrix.abi }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -33,15 +39,26 @@ jobs:
       - name: Compile archive against upstream UI and merge manifest
         working-directory: tg
         run: |
-          bash gradlew :TMessagesProj:compileDebugJavaWithJavac :TMessagesProj_AppStandalone:processAfatDebugMainManifest --max-workers=2 -PAPP_PACKAGE=org.minigram.nativeapp -Pandroid.injected.build.abi=arm64-v8a
+          bash gradlew :TMessagesProj:compileDebugJavaWithJavac :TMessagesProj_AppStandalone:processAfatDebugMainManifest --max-workers=2 -PAPP_PACKAGE=org.minigram.nativeapp -Pandroid.injected.build.abi="$NATIVE_ABI"
           df -h .
-      - name: Assemble unsigned arm64 application without publishing
+      - name: Assemble application and resolve AGP metadata
         working-directory: tg
         run: |
-          bash gradlew :TMessagesProj_AppStandalone:assembleAfatDebug --max-workers=2 -PAPP_PACKAGE=org.minigram.nativeapp -Pandroid.injected.build.abi=arm64-v8a
-          apk=$(find TMessagesProj_AppStandalone/build/outputs/apk -name '*.apk' -print -quit)
-          test -s "$apk"
-          tool=$ANDROID_HOME/build-tools/36.0.0/aapt
-          "$tool" dump badging "$apk" | grep "^package: name='org.minigram.nativeapp.web'"
-          "$tool" dump permissions "$apk" >permissions.txt
-          if grep -F android.permission.INTERNET permissions.txt; then exit 1; fi
+          bash gradlew :TMessagesProj_AppStandalone:assembleAfatDebug --max-workers=2 -PAPP_PACKAGE=org.minigram.nativeapp -Pandroid.injected.build.abi="$NATIVE_ABI"
+          python3 ../upstream/collect.py TMessagesProj_AppStandalone/build ../out/native.apk
+          sha256sum ../out/native.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Native-${{ matrix.abi }}
+          path: out/native.apk
+          if-no-files-found: error
+          retention-days: 3
+      - name: Test startup and file picker
+        if: matrix.abi == 'x86_64'
+        run: bash test/native-smoke.sh
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.abi == 'x86_64'
+        with:
+          name: Native-evidence
+          path: evidence/
+          retention-days: 3

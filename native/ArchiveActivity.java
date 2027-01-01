@@ -28,6 +28,7 @@ public final class ArchiveActivity extends Activity implements Archive.DB {
     private SQLiteDatabase sql;
     private Archive archive;
     private Months catalog;
+    private String expected="";
     private TextView title,status,month,action,back;
     private LinearLayout rows;
     private EditText search;
@@ -82,6 +83,12 @@ public final class ArchiveActivity extends Activity implements Archive.DB {
         super.onCreate(state);
         sql=openOrCreateDatabase("archive.db",MODE_PRIVATE,null);
         archive=new Archive(this,new File(getFilesDir(),"media"));
+        exec("CREATE TABLE IF NOT EXISTS catalog(id INTEGER PRIMARY KEY, body TEXT)");
+        List<String[]> saved=rows("SELECT body FROM catalog WHERE id=1");
+        if(!saved.isEmpty())try{
+            catalog=new Months(archive,new ByteArrayInputStream(saved.get(0)[0].getBytes("UTF-8")));
+        }catch(Exception e){exec("DELETE FROM catalog");}
+        if(state!=null)expected=state.getString("expected","");
         LinearLayout root=line(true);root.setBackgroundColor(Color.WHITE);
         root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         if(Build.VERSION.SDK_INT>=35)root.setOnApplyWindowInsetsListener((v,insets)->{
@@ -91,7 +98,7 @@ public final class ArchiveActivity extends Activity implements Archive.DB {
         LinearLayout bar=line(false);bar.setBackgroundColor(BLUE);
         back=text(bar,"→",24,Color.WHITE,0);click(back,this::goBack);back.setContentDescription("بازگشت");
         title=text(bar,"Mini Gram",19,Color.WHITE,1);title.setTypeface(Typeface.DEFAULT_BOLD);
-        action=text(bar,"＋ افزودن",16,Color.WHITE,0);click(action,this::pick);
+        action=text(bar,"＋ افزودن",16,Color.WHITE,0);click(action,this::sourceMenu);
         action.setOnLongClickListener(v->{if(!busy){queue.clear();action.setText("＋ افزودن");status.setText("صف پاک شد");}return true;});
         root.addView(bar,-1,dp(56));
         search=new EditText(this);search.setSingleLine();search.setTextSize(16);search.setHint("جست‌وجوی محلی");
@@ -162,7 +169,7 @@ public final class ArchiveActivity extends Activity implements Archive.DB {
             tip.setSingleLine(false);tip.setGravity(Gravity.CENTER);tip.setPadding(dp(24),dp(60),dp(24),dp(22));tip.setWidth(getResources().getDisplayMetrics().widthPixels);
             if(total.equals("0")){
                 TextView select=text(rows,"انتخاب فایل آرشیو",16,Color.WHITE,0);select.setBackground(bg(BLUE,25));
-                ((LinearLayout.LayoutParams)select.getLayoutParams()).gravity=Gravity.CENTER_HORIZONTAL;click(select,this::pick);
+                ((LinearLayout.LayoutParams)select.getLayoutParams()).gravity=Gravity.CENTER_HORIZONTAL;click(select,this::sourceMenu);
             }
         }
         for(String[] r:data){
@@ -192,11 +199,64 @@ public final class ArchiveActivity extends Activity implements Archive.DB {
         try{startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(uri,getContentResolver().getType(uri)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));}
         catch(RuntimeException ex){Toast.makeText(this,"نمایشگر مناسب پیدا نشد",Toast.LENGTH_LONG).show();}
     }
+    private void sourceMenu(){
+        if(busy||!queue.isEmpty()){pick();return;}
+        List<String> names=new ArrayList<>();
+        List<String> keys=new ArrayList<>();
+        names.add("انتخاب فایل از دستگاه یا Google Drive");
+        names.add("انتخاب manifest.json از حساب خودتان");
+        if(catalog!=null){
+            for(String key:catalog.items.keySet()){
+                com.google.gson.JsonObject item=catalog.items.get(key);
+                String state=Archive.field(item,"status");
+                long saved=new File(archive.root,Archive.field(item,"sha256")+".part").length();
+                names.add(label(key)+" • "+(state.equals("partial")?"ناقص":state.equals("complete")?"کامل":"نامشخص")
+                    +" • "+Archive.field(item,"messages_count")+" پیام • "+Archive.field(item,"size_bytes")+" بایت"
+                    +(catalog.installed(key)?" ✓":saved>0?" • ادامه از "+saved:""));
+                keys.add(key);
+            }
+        }
+        names.add("باز کردن پوشهٔ آرشیو در Drive");
+        new AlertDialog.Builder(this).setTitle("دریافت آرشیو").setItems(names.toArray(new String[0]),(d,i)->{
+            expected="";
+            if(i==names.size()-1){
+                try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://drive.google.com/drive/folders/"+Months.FOLDER)));}
+                catch(ActivityNotFoundException e){Toast.makeText(this,"برنامهٔ Drive یا مرورگر نصب نیست",Toast.LENGTH_LONG).show();}
+            }else if(i==0)pick();
+            else if(i==1){expected="manifest.json";pick();}
+            else{
+                String key=keys.get(i-2);
+                if(catalog.installed(key)){
+                    archive.filterMonth=key;page=0;channel="";search.setText("");render();return;
+                }
+                expected=Archive.field(catalog.items.get(key),"file_name");
+                new AlertDialog.Builder(this).setMessage("در انتخاب‌گر فایل، این بسته را از Drive یا دستگاه انتخاب کنید\n"+expected)
+                    .setPositiveButton("انتخاب",(x,n)->pick()).setNegativeButton("لغو",(x,n)->expected="").show();
+            }
+        }).show();
+    }
+    private void readManifest(Uri uri)throws IOException{
+        ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+        try(InputStream in=getContentResolver().openInputStream(uri)){
+            byte[] b=new byte[8192];
+            for(int n;(n=in.read(b))!=-1;){
+                archive.check();
+                if(bytes.size()+n>2097152)throw new IOException();
+                bytes.write(b,0,n);
+            }
+        }
+        Months valid=new Months(archive,new ByteArrayInputStream(bytes.toByteArray()));
+        exec("INSERT OR REPLACE INTO catalog VALUES(1,?)",bytes.toString("UTF-8"));
+        catalog=valid;
+    }
+    protected void onSaveInstanceState(Bundle state){
+        super.onSaveInstanceState(state);state.putString("expected",expected);
+    }
     private void pick(){
         if(busy){archive.paused=true;return;}
         if(!queue.isEmpty()){process();return;}
         startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE)
-            .putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true),12);
+            .putExtra(Intent.EXTRA_ALLOW_MULTIPLE,expected.isEmpty()),12);
     }
     protected void onActivityResult(int request,int code,Intent data){
         super.onActivityResult(request,code,data);
@@ -218,8 +278,13 @@ public final class ArchiveActivity extends Activity implements Archive.DB {
             long bytes=0;
             try{
                 List<Uri> sorted=new ArrayList<>(queue);
+                if(!expected.isEmpty()&&(sorted.size()!=1||!name(sorted.get(0)).equals(expected))){
+                    queue.clear();
+                    runOnUiThread(()->Toast.makeText(this,"نام فایل با انتخاب شما مطابقت ندارد",Toast.LENGTH_LONG).show());
+                    throw new IOException();
+                }
                 for(Uri u:sorted)if("manifest.json".equals(name(u))){
-                    try(InputStream in=getContentResolver().openInputStream(u)){catalog=new Months(archive,in);}
+                    readManifest(u);
                     queue.remove(u);
                 }
                 while(!queue.isEmpty()){
@@ -244,8 +309,9 @@ public final class ArchiveActivity extends Activity implements Archive.DB {
             }catch(Exception e){/* Retry the head item without exposing private paths or message contents. */}
             runOnUiThread(()->{
                 if(isDestroyed())return;
-                busy=false;channel="";page=0;archive.filterMonth="";search.setText("");render();
+                expected="";busy=false;channel="";page=0;archive.filterMonth="";search.setText("");render();
                 action.setText(queue.isEmpty()?"＋ افزودن":"تلاش مجدد");
+                if(queue.isEmpty()&&catalog!=null&&archive.db.rows("SELECT 1 FROM messages LIMIT 1").isEmpty())sourceMenu();
                 if(!queue.isEmpty())Toast.makeText(this,"توقف یا خطای فایل • برای لغو، تلاش مجدد را نگه دارید",Toast.LENGTH_LONG).show();
             });
         });

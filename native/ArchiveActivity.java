@@ -467,11 +467,11 @@ public final class ArchiveActivity extends Activity implements Archive.DB {
                 keys.add(key);
             }
         }
-        names.add("باز کردن پوشهٔ آرشیو در Drive");
+        names.add("باز کردن Drive");
         new AlertDialog.Builder(this).setTitle("دریافت آرشیو").setItems(names.toArray(new String[0]),(d,i)->{
             expected="";
             if(i==names.size()-1){
-                try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://drive.google.com/drive/folders/"+Months.FOLDER)));}
+                try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://drive.google.com/drive/my-drive")));}
                 catch(ActivityNotFoundException e){Toast.makeText(this,"برنامهٔ Drive یا مرورگر نصب نیست",Toast.LENGTH_LONG).show();}
             }else if(i==0)pick();
             else if(i==1){expected="manifest.json";pick();}

@@ -2,9 +2,6 @@
 package org.telegram.ui;
 
 import android.app.Activity;
-import com.google.android.gms.auth.api.signin.*;
-import com.google.android.gms.auth.GoogleAuthUtil;
-import com.google.android.gms.common.api.Scope;
 import android.content.*;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
@@ -25,11 +22,14 @@ import java.time.YearMonth;
 
 public class OfflineArchiveFragment extends BaseFragment {
     final java.util.concurrent.ExecutorService worker=Executors.newSingleThreadExecutor();
-    final Queue<Uri> queue=new java.util.concurrent.ConcurrentLinkedQueue<>();
     SQLiteDatabase sql;
     Archive archive;
     LinearLayout rows;
-    TextSettingsCell status;
+    ArchivePanel panel;
+    void top(String name,boolean back){
+        actionBar.setTitle(name);
+        actionBar.setBackButtonImage(back?org.telegram.messenger.R.drawable.ic_ab_back:0);
+    }
     String channel="",query="";
     int page;
     boolean running;
@@ -76,6 +76,7 @@ public class OfflineArchiveFragment extends BaseFragment {
     }
     @Override public boolean onBackPressed(boolean invoked){
         if(!super.onBackPressed(invoked))return false;
+        if(panel!=null&&panel.visible){if(invoked)panel.close();return false;}
         if(!query.isEmpty()||archive.media!=0||page!=0){
             if(invoked){query="";archive.media=0;page=0;searchBox.setText("");refresh();}
             return false;
@@ -84,8 +85,8 @@ public class OfflineArchiveFragment extends BaseFragment {
     }
     void settings(){
         showDialog(new AlertDialog.Builder(getContext()).setTitle("تنظیمات آرشیو").setItems(
-            new String[]{"وارد کردن ZIP، JSON یا فهرست از دستگاه یا Drive","پوشه‌ها","همهٔ پیام‌ها","عکس‌ها","صدا","اسناد","ظاهر"},(d,i)->{
-                if(i==0){status.performClick();return;}
+            new String[]{"مدیریت آرشیو","پوشه‌ها","همهٔ پیام‌ها","عکس‌ها","صدا","اسناد","ظاهر"},(d,i)->{
+                if(i==0){if(panel==null)panel=new ArchivePanel(this,getContext());panel.open();return;}
                 if(running)return;
                 if(i==6){themes();return;}
                 if(i==1){
@@ -101,7 +102,7 @@ public class OfflineArchiveFragment extends BaseFragment {
         LocaleController.isRTL=true;
         actionBar.createMenu().addItem(81,org.telegram.messenger.R.drawable.msg_settings).setContentDescription("تنظیمات");
         actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick(){
-            @Override public void onItemClick(int id){if(id==81)settings();else if(id==-1)finishFragment();}
+            @Override public void onItemClick(int id){if(panel!=null&&panel.visible)panel.close();else if(id==81)settings();else if(id==-1)finishFragment();}
         });
         actionBar.setTitle(channel.isEmpty()?"Mini Gram Native":channelTitle);
         actionBar.setSubtitle(channel.isEmpty()?"آرشیو آفلاین":"نمایهٔ کانال");
@@ -142,13 +143,6 @@ public class OfflineArchiveFragment extends BaseFragment {
         layout.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         layout.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
         fragmentView=layout;
-        status=cell(layout,"انتخاب فایل از دستگاه یا Drive",v->{
-            if(running){archive.paused=true;return;}
-            if(!queue.isEmpty()){process();return;}
-            startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                .setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true),8271);
-        });
-        status.setOnLongClickListener(v->{if(!running){queue.clear();status.setText("انتخاب فایل",true);}return true;});
         EditText search=searchBox=new EditText(c);
         search.setHint("جست‌وجوی محلی • Enter");
         search.setSingleLine();
@@ -175,75 +169,9 @@ public class OfflineArchiveFragment extends BaseFragment {
         return YearMonth.parse(key).format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy",new Locale("fa")));
     }
     Months catalog;
-    static final String SCOPE="https://www.googleapis.com/auth/drive.file";
-    void chooseRange(String first){
-        List<String> keys=new ArrayList<>();
-        List<String> labels=new ArrayList<>();
-        for(String k:catalog.items.keySet()){
-            if(first!=null && k.compareTo(first)<0)continue;
-            com.google.gson.JsonObject m=catalog.items.get(k);
-            String state=Archive.field(m,"status");
-            keys.add(k);
-            labels.add(label(k)+" • "+(state.equals("partial")?"ناقص":state.equals("complete")?"کامل":"نامشخص")
-                +" • "+Archive.field(m,"messages_count")+" پیام • "+Archive.field(m,"size_bytes")+" بایت"
-                +(catalog.installed(k)?" ✓":""));
-        }
-        showDialog(new AlertDialog.Builder(getContext()).setTitle(first==null?"از ماه":"تا ماه")
-            .setItems(labels.toArray(new String[0]),(dialog,n)->{
-                if(first==null)chooseRange(keys.get(n));
-                else drive(first,keys.get(n));
-            }).create());
-    }
-    void drive(String first,String last){
-        if(running)return;
-        running=true;
-        archive.paused=false;
-        status.setText("Drive • توقف",true);
-        Context context=getContext().getApplicationContext();
-        worker.execute(()->{
-            try{
-                GoogleSignInAccount signed=GoogleSignIn.getLastSignedInAccount(context);
-                if(signed==null||signed.getAccount()==null)throw new IOException();
-                Months.Remote remote=new Months.Drive(GoogleAuthUtil.getToken(context,signed.getAccount(),"oauth2:"+SCOPE));
-                if(first==null){
-                    try(InputStream input=remote.open("","manifest.json",0)){
-                        catalog=new Months(archive,input);
-                    }
-                }else catalog.sync(remote,first,last);
-                AndroidUtilities.runOnUIThread(()->{
-                    if(dead)return;
-                    running=false;
-                    status.setText("انتخاب فایل از دستگاه یا Drive",true);
-                    refresh();
-                    if(first==null)chooseRange(null);
-                });
-            }catch(Exception failed){
-                AndroidUtilities.runOnUIThread(()->{
-                    if(dead)return;
-                    running=false;
-                    status.setText("توقف یا خطای مجوز یا انتقال • تلاش مجدد از Drive",true);
-                    refresh();
-                });
-            }
-        });
-    }
-    void refresh(){
-        if(dead||running)return;
-        rows.removeAllViews();
-        if(archive.media!=0)cell(rows,"بازگشت از فیلتر پیوست",v->{archive.media=0;page=0;refresh();});
-        if(!archive.folder.isEmpty())cell(rows,"پوشه • "+archive.folder+" • نمایش همه",v->{archive.folder="";page=0;refresh();});
-        cell(rows,"Drive • انتخاب بازهٔ ماهانه",v->{
-            if(running)return;
-            GoogleSignInOptions options=new GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
-                .requestEmail().requestScopes(new Scope(SCOPE)).build();
-            startActivityForResult(GoogleSignIn.getClient(getParentActivity(),options).getSignInIntent(),8272);
-        });
-        if(catalog!=null)cell(rows,"فهرست ماه‌ها • ادامهٔ دریافت",v->{
-            if(!running && GoogleSignIn.getLastSignedInAccount(getContext())!=null)chooseRange(null);
-            else status.setText("برای دانلود، ابتدا Drive را متصل کنید",true);
-        });
+    void monthFilters(LinearLayout rows){
         cell(rows,label(archive.filterMonth)+" • انتخاب ماه",v->{
-            if(running)return;
+            if(panel.busy)return;
             List<String[]> months=archive.db.rows("SELECT month,count(*) FROM messages WHERE month<>'' GROUP BY month ORDER BY month DESC");
             String[] names=new String[months.size()+1];
             names[0]=label("");
@@ -258,15 +186,21 @@ public class OfflineArchiveFragment extends BaseFragment {
                 names[i++]=label(m[0])+" • "+m[1]+" • "+coverage;
             }
             showDialog(new AlertDialog.Builder(getContext()).setItems(names,(dialog,n)->{
-                archive.filterMonth=n==0?"":months.get(n-1)[0];page=0;refresh();
+                archive.filterMonth=n==0?"":months.get(n-1)[0];page=0;panel.close();
             }).create());
         });
         if(!archive.filterMonth.isEmpty())cell(rows,"حذف "+label(archive.filterMonth),v->{
             String key=archive.filterMonth;
             showDialog(new AlertDialog.Builder(getContext()).setMessage("فقط "+label(key)+" حذف شود؟")
-                .setPositiveButton("حذف",(dialog,n)->{if(!running){archive.removeMonth(key);archive.filterMonth="";page=0;refresh();}})
+                .setPositiveButton("حذف",(dialog,n)->{if(!panel.busy){archive.removeMonth(key);archive.filterMonth="";page=0;panel.close();}})
                 .setNegativeButton("لغو",null).create());
         });
+    }
+    void refresh(){
+        if(dead||running||panel!=null&&panel.visible)return;
+        rows.removeAllViews();
+        if(archive.media!=0)cell(rows,"بازگشت از فیلتر پیوست",v->{archive.media=0;page=0;refresh();});
+        if(!archive.folder.isEmpty())cell(rows,"پوشه • "+archive.folder+" • نمایش همه",v->{archive.folder="";page=0;refresh();});
         if(!channel.isEmpty())cell(rows,"نمایهٔ کانال",v->profile());
         if(page>0)cell(rows,"صفحهٔ قبل",v->{page--;refresh();});
         List<String[]> data=archive.list(channel,query,page*100);
@@ -294,67 +228,7 @@ public class OfflineArchiveFragment extends BaseFragment {
         }catch(RuntimeException e){Toast.makeText(c,"فایل باز نشد",Toast.LENGTH_SHORT).show();}
     }
     public void onActivityResultFragment(int request,int result,Intent data){
-        if(request==8272){
-            if(result==Activity.RESULT_OK)drive(null,null);
-            else status.setText("مجوز Drive صادر نشد • انتخاب فایل محلی",true);
-            return;
-        }
-        if(request!=8271||result!=Activity.RESULT_OK||data==null)return;
-        ClipData clips=data.getClipData();
-        if(clips!=null)for(int i=0;i<clips.getItemCount();i++)queue.add(clips.getItemAt(i).getUri());
-        else if(data.getData()!=null)queue.add(data.getData());
-        process();
-    }
-    void process(){
-        running=true;
-        archive.paused=false;
-        status.setText("توقف • "+queue.size()+" فایل",true);
-        ContentResolver resolver=getContext().getContentResolver();
-        worker.execute(()->{
-            int count=0;
-            long bytes=0;
-            try{
-                while(!queue.isEmpty()){
-                    archive.check();
-                    Uri uri=queue.element();
-                    String name;
-                    try(Cursor cursor=resolver.query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){
-                        if(cursor==null||!cursor.moveToFirst())throw new IOException();
-                        name=cursor.getString(0);
-                    }
-                    try(InputStream in=resolver.openInputStream(uri)){
-                        if(name.equals("manifest.json")){
-                            ByteArrayOutputStream bytesIn=new ByteArrayOutputStream();
-                            byte[] buffer=new byte[8192];
-                            for(int n;(n=in.read(buffer))>=0;){
-                                if(bytesIn.size()+n>2097152)throw new IOException("Oversize catalog");
-                                bytesIn.write(buffer,0,n);
-                            }
-                            catalog=new Months(archive,new ByteArrayInputStream(bytesIn.toByteArray()));
-                            archive.db.exec("INSERT OR REPLACE INTO catalog VALUES(1,?)",bytesIn.toString("UTF-8"));
-                            queue.remove();
-                            continue;
-                        }
-                        if(catalog!=null && name.matches("Telegram-[0-9]{4}-[0-9]{2}[.]zip") && catalog.items.containsKey(name.substring(9,16))){
-                            String key=name.substring(9,16);
-                            if(catalog.installed(key)){queue.remove();continue;}
-                            catalog.sync((id,file,offset)->{
-                                while(offset>0){
-                                    long n=in.skip(offset);
-                                    if(n==0){if(in.read()<0)throw new EOFException();n=1;}
-                                    offset-=n;
-                                }
-                                return in;
-                            },key,key);
-                        }else archive.load(name,in);
-                    }
-                    queue.remove();
-                    count+=archive.changed;bytes+=archive.bytes;
-                }
-            }catch(Exception failed){/* keep the failed item at the head for retry */}
-            String result=queue.isEmpty()?count+" تغییر • "+bytes+" بایت • افزودن":"توقف یا خطا • تلاش مجدد • نگه‌داشتن برای لغو";
-            AndroidUtilities.runOnUIThread(()->{if(!dead){running=false;status.setText(result,true);refresh();}});
-        });
+        if((request==8271||request==8273)&&result==Activity.RESULT_OK&&data!=null&&panel!=null)panel.received(request,data);
     }
     public void onFragmentDestroy(){
         dead=true;

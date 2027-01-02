@@ -8,7 +8,7 @@ import java.util.*;
 import com.google.gson.*;
 
 final class Months {
-    static final String FOLDER="1S7zJRC77JZDFchaKm0rZcpyJyo3VoSV0";
+    static final String FOLDER="";
     final Archive archive;
     final Map<String,JsonObject> items=new TreeMap<>();
     interface Remote {InputStream open(String id,String name,long offset) throws IOException;}
@@ -58,6 +58,7 @@ final class Months {
         }
         public InputStream open(String id,String name,long offset)throws IOException{
             if(id.isEmpty()){
+                if(FOLDER.isEmpty())throw new IOException("Select a Drive file");
                 String q="'"+FOLDER+"' in parents and trashed=false and name='"+name+"'";
                 try(InputStream in=get("?fields=files(id),nextPageToken&q="+URLEncoder.encode(q,"UTF-8"),0).getInputStream()){
                     JsonObject result=JsonParser.parseReader(new InputStreamReader(in,"UTF-8")).getAsJsonObject();

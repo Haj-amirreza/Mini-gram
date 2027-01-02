@@ -23,11 +23,8 @@ section(launch,signature,'\n    }',signature+'\n        return new OfflineArchiv
 replace(lib/'src/main/res/xml/provider_paths.xml','</paths>','<files-path name="archive_media" path="archive_media/"/>\n</paths>')
 for f in pathlib.Path('src').glob('*.java'):
     shutil.copy(f,target)
-fragment=target/'OfflineArchiveFragment.java'
-section(fragment,'import com.google.android.gms','import android.content')
-section(fragment,'    static final String SCOPE','    void refresh()')
-section(fragment,'        cell(rows,"Drive','        cell(rows,label(archive.filterMonth)')
-section(fragment,'        if(request==8272)','        if(request!=8271')
+replace(root/'gradle.properties','APP_VERSION_CODE=7494','APP_VERSION_CODE=7495')
+replace(root/'gradle.properties','APP_VERSION_NAME=13.5.0','APP_VERSION_NAME=13.5.1')
 replace(target.parent/'messenger/ApplicationLoader.java','AndroidUtilities.runOnUIThread(ApplicationLoader::startPushService);','// Local archive does not start push.')
 for module in (lib,app):
     replace(module/'build.gradle',"apply plugin: 'com.google.gms.google-services'",'// No Firebase registration for this diagnostic build.')

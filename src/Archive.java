@@ -23,6 +23,7 @@ final class Archive {
         this.db = db;
         this.root = root;
         root.mkdirs();
+        db.exec("CREATE TABLE IF NOT EXISTS slices(month TEXT, sha TEXT, peer TEXT, PRIMARY KEY(month,peer))");
         db.exec("CREATE TABLE IF NOT EXISTS folders(peer TEXT PRIMARY KEY,name TEXT)");
         db.exec("CREATE TABLE IF NOT EXISTS installed(month TEXT PRIMARY KEY, sha TEXT, revision TEXT, status TEXT, size INTEGER)");
         db.exec("CREATE TABLE IF NOT EXISTS messages(channel TEXT, mid INTEGER, title TEXT, category TEXT, body TEXT, path TEXT, month TEXT, PRIMARY KEY(channel,mid))");
@@ -31,6 +32,7 @@ final class Archive {
         db.exec("CREATE TABLE IF NOT EXISTS files(path TEXT PRIMARY KEY, blob TEXT)");
     }
 
+    Set<String> selected=Collections.emptySet();
     int media;
     String folder="", filterMonth="", importing="";
     static final ZoneId TEHRAN=ZoneId.of("Asia/Tehran");
@@ -50,6 +52,7 @@ final class Archive {
             db.exec("DELETE FROM files WHERE path LIKE ?",key+"/%");
             db.exec("DELETE FROM manifest WHERE source LIKE ? OR source NOT LIKE 'Telegram-____-__.zip/%'","Telegram-"+key+".zip/%");
             db.exec("DELETE FROM installed WHERE month=?",key);
+            db.exec("DELETE FROM slices WHERE month=?",key);
             db.exec("COMMIT");
         } catch(RuntimeException e){db.exec("ROLLBACK");throw e;}
         File[] all=root.listFiles();
@@ -95,6 +98,7 @@ final class Archive {
     void message(JsonObject m, String channel, String title, String category, String dir) throws IOException {
         check();
         if (channel.isEmpty()) channel=field(m,"channel_id","chat_id","channel","username");
+        if(!selected.isEmpty()&&!selected.contains(channel))return;
         String mid=field(m,"message_id","id");
         if (channel.isEmpty() || !mid.matches("[0-9]{1,18}")) throw new IOException("Missing channel or message identifier");
         if (title.isEmpty()) title=field(m,"channel_name","channel","title");
@@ -195,11 +199,12 @@ final class Archive {
         boolean json=lower.matches(".*\\.jsonl?");
         if (!json && !lower.matches(".*\\.(pdf|jpg|jpeg|png|webp|ogg|oga|opus|docx?|xlsx?|pptx?|txt)")) return;
         if (lower.endsWith("status.txt")) return;
+        if(!selected.isEmpty()&&!json && db.rows("SELECT 1 FROM messages WHERE path=? LIMIT 1",name).isEmpty())return;
         File tmp=File.createTempFile("imp",".part",root);
         try {
             copy(in,tmp);
             String sha=hash(tmp);
-            if(!db.rows("SELECT 1 FROM manifest WHERE source=? AND version=1 AND hash=?",source,sha).isEmpty()) return;
+            if(selected.isEmpty()&&!db.rows("SELECT 1 FROM manifest WHERE source=? AND version=1 AND hash=?",source,sha).isEmpty()) return;
             long size=tmp.length();
             if(json) {
                 headers.clear();
@@ -210,7 +215,7 @@ final class Archive {
                 if(!dest.exists() && !tmp.renameTo(dest)) throw new IOException("Media storage failed");
                 db.exec("INSERT OR REPLACE INTO files VALUES(?,?)",name,blob);
             }
-            db.exec("INSERT OR REPLACE INTO manifest VALUES(?,1,?,?)",source,sha,""+size);
+            if(selected.isEmpty())db.exec("INSERT OR REPLACE INTO manifest VALUES(?,1,?,?)",source,sha,""+size);
         } finally { tmp.delete(); }
     }
     void load(String name,InputStream in) throws Exception {

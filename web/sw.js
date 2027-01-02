@@ -1,4 +1,4 @@
-const cacheName='mini-gram-v4'
+const cacheName='mini-gram-v5'
 const assets=['./','index.html','app.js','fflate.js','pattern.svg','tgico.woff']
 self.oninstall=e=>e.waitUntil((async()=>{
   const cache=await caches.open(cacheName)
@@ -7,7 +7,7 @@ self.oninstall=e=>e.waitUntil((async()=>{
 })())
 self.onactivate=e=>e.waitUntil((async()=>{
   await self.clients.claim()
-  await caches.delete('mini-gram-v3')
+  await caches.delete('mini-gram-v4')
 })())
 self.onfetch=e=>{
   if(e.request.method==='GET'&&e.request.url.startsWith(self.registration.scope))

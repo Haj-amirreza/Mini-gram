@@ -213,7 +213,9 @@ async function drive(m,token,signal){
   let id=m.drive_file_id
   if(!token&&!id)throw Error('فایل را از انتخاب‌گر باز کنید')
   if(!id){
-    const query="'1S7zJRC77JZDFchaKm0rZcpyJyo3VoSV0' in parents and trashed=false and name='"+m.file_name+"'"
+    const folder=prompt('شناسه پوشهٔ Drive')
+    if(!/^[A-Za-z0-9_-]{10,160}$/.test(folder||''))throw Error('شناسهٔ پوشه معتبر نیست')
+    const query="'"+folder+"' in parents and trashed=false and name='"+m.file_name+"'"
     const response=await fetch(root+'?'+new URLSearchParams({q:query,fields:'files(id),nextPageToken'}),{headers,signal})
     if(!response.ok)throw Error('Drive '+response.status)
     const data=await response.json()

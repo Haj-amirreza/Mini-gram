@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['upstream/prepare.py', '.github/workflows/native-probe.yml']
+    paths: ['upstream/prepare.py', 'src/ArchivePanel.java', 'src/ChannelFeed.java', 'src/OfflineArchiveFragment.java', '.github/workflows/native-probe.yml']
 permissions:
   contents: read
 jobs:

@@ -124,6 +124,23 @@ public class Run implements Archive.DB {
             System.out.println("PASS SHA revision and Telegram public-channel URL");
             System.out.println("PASS Tehran rollover, monthly manifest, partial transfer, resume, skip, filter and delete");
             System.out.println("PASS ZIP, Desktop, offline reopen, FTS, JSONL, edits, dedup, rollback, simulated timeout, pause/retry");
+            a.nativeSchema();
+            String one="{\"name\":\"Solar Test\",\"id\":77,\"messages\":[{\"id\":91,\"date\":\"2026-12-21T20:29:59Z\",\"text\":\"before\"},{\"id\":92,\"date\":\"2026-12-21T20:30:00Z\",\"text\":\"after\"}]}";
+            String two=one.replace("2026-12-21T20:30:00Z","2027-01-01T01:03:00Z").replace(":92",":93").replace("after","latest");
+            a.wanted=Set.of("1405-10");a.selected=Set.of("77");
+            a.load("a.json",data(one));assert a.changed==1;
+            a.load("a.json",data(one));assert a.changed==0;
+            a.load("b.json",data(two));assert a.changed==1;
+            a.filterMonth="1405-10";
+            assert a.list("77","",0).size()==2;
+            assert a.list("","",0).get(0)[4].equals("latest");
+            assert a.list("","after",0).size()==1;
+            a.selected=Collections.emptySet();a.wanted=Collections.emptySet();
+            a.filterMonth="1405-09";
+            assert a.list("77","",0).isEmpty();
+            a.load("a.json",data(one));assert a.changed==1;
+            assert a.list("77","",0).size()==1;
+            System.out.println("PASS Tehran Jalali boundaries, multi-ZIP solar selection, FTS, last-post order and reimport");
         }
         db.c.close();
     }

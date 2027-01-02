@@ -35,6 +35,7 @@ final class ArchivePanel {
         action=h.cell(body,"ورود انتخاب‌ها",v->{if(busy)h.archive.paused=true;else start();});
         info=new TextView(c);info.setTextSize(14);info.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
         int pad=AndroidUtilities.dp(14);info.setPadding(pad,pad,pad,pad);body.addView(info);
+        search=new EditText(c);
         LinearLayout tabs=new LinearLayout(c);body.addView(tabs);
         for(String text:new String[]{"ماه‌ها","کانال‌ها","بیشتر"}){
             TextView b=new TextView(c);b.setText(text);b.setTextSize(16);
@@ -45,7 +46,7 @@ final class ArchivePanel {
                 else{channels=text.equals("کانال‌ها");search.setText("");render();}
             }});
         }
-        search=new EditText(c);search.setSingleLine();search.setTextSize(16);
+        search.setSingleLine();search.setTextSize(16);
         search.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
         search.setHintTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
         body.addView(search);choices=new LinearLayout(c);choices.setOrientation(LinearLayout.VERTICAL);body.addView(choices);

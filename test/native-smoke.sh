@@ -90,6 +90,7 @@ profile=screen('profile')
 assert match(profile,'پست ذخیره‌شده') is not None
 assert match(profile,'Mini Sample') is not None and match(profile,'بازگشت') is None
 assert match(profile,'توضیحات در دسترس نیست') is not None
-subprocess.run(['adb','shell','input','keyevent','4'],check=True)
+assert not any(n.get('content-desc')=='More options' for n in profile)
+tap(next(n for n in profile if n.get('content-desc')=='Go back'))
 assert match(screen('returned'),'آزمایشی') is not None
 PY

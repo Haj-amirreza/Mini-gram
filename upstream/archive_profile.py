@@ -60,6 +60,7 @@ def integrate(target, connection, replace, section):
     begin('private int getActionsExtraHeight(boolean withPills) {','if (local != null) return 0;')
     begin('private void createActionBarMenu(boolean animated) {','if (local != null) { updateHeaderItems(false); return; }')
     begin('private void updateHeaderItems(boolean animated) {','''if (local != null) {
+            if (sharedMediaLayout != null) sharedMediaLayout.setSimpleMenuItemsAllowed(false, false);
             if (otherItem != null) otherItem.setVisibility(View.GONE);
             if (callItem != null) callItem.setVisibility(View.GONE);
             if (videoCallItem != null) videoCallItem.setVisibility(View.GONE);

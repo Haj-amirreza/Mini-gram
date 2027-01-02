@@ -123,5 +123,6 @@ replace(cell,'super.onInitializeAccessibilityNodeInfo(info);','''super.onInitial
         if (customDialog != null && customDialog.localDate != null) info.setContentDescription(customDialog.name + " " + customDialog.message);''')
 replace(manifest,'</application>','''<service android:name="org.telegram.ui.ArchiveJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true" /></application>''')
 
+# Install the read-only profile without shared-media toolbar actions.
 from archive_profile import integrate
 integrate(target,connection,replace,section)

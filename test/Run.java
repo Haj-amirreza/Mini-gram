@@ -25,6 +25,7 @@ public class Run implements Archive.DB {
     }
     static InputStream data(String s){return new ByteArrayInputStream(s.getBytes(java.nio.charset.StandardCharsets.UTF_8));}
     public static void main(String[] args)throws Exception{
+        DriveTransport.test();
         Run db=new Run();
         File root=new File(args[0]);
         root.mkdirs();

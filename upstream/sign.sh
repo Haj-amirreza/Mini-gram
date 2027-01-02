@@ -19,8 +19,14 @@ grep -F "native-code:" "$work/info" | grep -F "'$abi'"
 "$tools/aapt2" dump permissions "$input" >"$work/permissions"
 if grep -E 'android.permission.(READ_CONTACTS|CAMERA|READ_PHONE_STATE|REQUEST_INSTALL_PACKAGES)' "$work/permissions"; then exit 1; fi
 "$tools/aapt2" dump xmltree "$input" --file AndroidManifest.xml >"$work/manifest"
-grep -q networkSecurityConfig "$work/manifest"
-"$tools/aapt2" dump xmltree "$input" --file res/xml/mini_network.xml >"$work/network"
+# AGP shortens compiled resource paths. Resolve the exact manifest reference.
+"$tools/aapt2" dump resources "$input" >"$work/resources"
+net_id=$(awk '$3=="xml/mini_network"{print $2}' "$work/resources")
+[[ "$net_id" =~ ^0x[[:xdigit:]]+$ ]]
+grep -F networkSecurityConfig "$work/manifest" | grep -F "=@$net_id"
+net_path=$(awk '$3=="xml/mini_network"{getline; print $3}' "$work/resources")
+[[ "$net_path" == res/*.xml ]]
+"$tools/aapt2" dump xmltree "$input" --file "$net_path" >"$work/network"
 grep -qF drive.usercontent.google.com "$work/network"
 if grep -F "application-debuggable" "$work/info"; then exit 1; fi
 cert=$(cat "$here/native-cert.sha256")

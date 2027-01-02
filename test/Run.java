@@ -95,6 +95,21 @@ public class Run implements Archive.DB {
             a.removeMonth(jan);
             a.filterMonth="";
             assert a.list("","",0).size()==2 && !months.installed(jan);
+            MonthlyImport selected=new MonthlyImport(months,new File(fixture.getParentFile(),"cache"));
+            Months.Remote offline=(id,file,start)->{throw new AssertionError();};
+            selected.run(jan,Set.of("8"),(id,file,start)->new ByteArrayInputStream(monthly.toByteArray()),(n,size)->{});
+            assert a.changed==0 && selected.covered(jan,Set.of("8")) && !selected.full(jan);
+            selected.run(jan,Set.of("9"),offline,(n,size)->{});
+            assert a.changed==1 && selected.covered(jan,Set.of("8","9"));
+            selected.run(jan,Set.of("9"),offline,(n,size)->{});
+            assert a.changed==0;
+            try(RandomAccessFile bad=new RandomAccessFile(selected.file(jan),"rw")){bad.writeInt(0);}
+            try{selected.run(jan,Set.of(),offline,(n,size)->{});throw new AssertionError();}
+            catch(IOException e){assert "SHA-256".equals(e.getMessage());}
+            assert !selected.file(jan).exists();
+            a.removeMonth(jan);
+            assert !selected.covered(jan,Set.of("9"));
+            System.out.println("PASS channel selection, cached expansion, repeat, hash mismatch and deletion");
             String handle="{\"url\":\"https://t.me/s/Fixture_Channel\",\"name\":\"Sample\",\"messages\":[{\"id\":7,\"text\":\"fixture\",\"date\":\"2026-01-02T00:00:00+03:30\"}]}";
             a.load("handle.json",data(handle));
             assert a.list("@fixture_channel","fixture",0).size()==1;

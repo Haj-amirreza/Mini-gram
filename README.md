@@ -1,5 +1,7 @@
 # Mini Gram
 
+**Mini Gram Native** برای Android 8 و بالاتر روی ARM64 یک برنامهٔ جدا با شناسهٔ `org.minigram.nativeapp.web` است. [سورس و ساخت](docs/NATIVE.md) و [نتایج آزمایش](STATUS.md) را ببینید. فایل‌های CI امضانشده هستند.
+
 آرشیو محلی غیررسمی با دو مسیر اجرا. در نسخهٔ ۰٫۳ می‌توانید پیوند عمومی manifest.json را وارد و ماه‌ها را جداگانه دریافت کنید. اگر دسترسی مستقیم مرورگر به Drive مسدود بود، از فایل‌های دانلودشده استفاده کنید. برای وضعیت واقعی ساخت و محدودیت‌ها [گزارش تست](STATUS.md) را ببینید.
 
 - [ساخت و دانلود APK آزمایشی](https://github.com/Haj-amirreza/Mini-gram/actions/workflows/offline.yml) از قسمت Artifacts با ورود به GitHub. امضای هر ساخت جداست.

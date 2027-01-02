@@ -23,8 +23,8 @@ section(launch,signature,'\n    }',signature+'\n        return new OfflineArchiv
 replace(lib/'src/main/res/xml/provider_paths.xml','</paths>','<files-path name="archive_media" path="archive_media/"/>\n</paths>')
 for f in pathlib.Path('src').glob('*.java'):
     shutil.copy(f,target)
-replace(root/'gradle.properties','APP_VERSION_CODE=7494','APP_VERSION_CODE=7498')
-replace(root/'gradle.properties','APP_VERSION_NAME=13.5.0','APP_VERSION_NAME=13.5.4')
+replace(root/'gradle.properties','APP_VERSION_CODE=7494','APP_VERSION_CODE=7499')
+replace(root/'gradle.properties','APP_VERSION_NAME=13.5.0','APP_VERSION_NAME=13.5.5')
 replace(target.parent/'messenger/ApplicationLoader.java','AndroidUtilities.runOnUIThread(ApplicationLoader::startPushService);','// Local archive does not start push.')
 for module in (lib,app):
     replace(module/'build.gradle',"apply plugin: 'com.google.gms.google-services'",'// No Firebase registration for this diagnostic build.')
@@ -122,3 +122,6 @@ replace(cell,'avatarDrawable.setInfo(customDialog.id, customDialog.name, null);\
 replace(cell,'super.onInitializeAccessibilityNodeInfo(info);','''super.onInitializeAccessibilityNodeInfo(info);
         if (customDialog != null && customDialog.localDate != null) info.setContentDescription(customDialog.name + " " + customDialog.message);''')
 replace(manifest,'</application>','''<service android:name="org.telegram.ui.ArchiveJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true" /></application>''')
+
+from archive_profile import integrate
+integrate(target,connection,replace,section)

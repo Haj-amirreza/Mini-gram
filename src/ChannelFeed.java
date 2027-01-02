@@ -114,7 +114,7 @@ final class ChannelFeed extends BaseAdapter {
             TLRPC.TL_message msg=new TLRPC.TL_message();
             msg.message=r[1];msg.id=(int)Long.parseLong(r[6]);msg.date=epoch(r[4]);
             msg.flags=257;msg.media=new TLRPC.TL_messageMediaEmpty();
-            msg.peer_id=new TLGen_Peer_peerChannel();msg.peer_id.channel_id=1L+(r[5].hashCode()&0x7fffffff);
+            msg.peer_id=new TLGen_Peer_peerChannel();msg.peer_id.channel_id=ArchiveProfile.localId(r[5]);
             msg.dialog_id=-msg.peer_id.channel_id;msg.from_id=msg.peer_id;msg.out=false;msg.post=true;
             int account=UserConfig.selectedAccount;
             MessageObject obj=new MessageObject(account,msg,true,false){

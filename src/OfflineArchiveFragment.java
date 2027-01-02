@@ -60,30 +60,7 @@ public class OfflineArchiveFragment extends BaseFragment {
         return avatar;
     }
     private void profile(){
-        if(channel.isEmpty())return;
-        String count=archive.db.rows("SELECT count(*) FROM messages WHERE channel=?",channel).get(0)[0];
-        com.google.gson.JsonObject p=profiles.has(channel)?profiles.getAsJsonObject(channel):new com.google.gson.JsonObject();
-        String bio=Archive.field(p,"bio"),members=Archive.field(p,"count"),url=Archive.field(p,"source");
-        Context c=getContext();
-        LinearLayout box=new LinearLayout(c);box.setOrientation(LinearLayout.VERTICAL);
-        int pad=AndroidUtilities.dp(22);box.setPadding(pad,0,pad,pad);
-        android.graphics.Bitmap image=ChannelFeed.avatar(c,profiles,channel);
-        int side=AndroidUtilities.dp(110);
-        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(side,side);
-        params.gravity=android.view.Gravity.CENTER_HORIZONTAL;
-        params.bottomMargin=AndroidUtilities.dp(14);
-        org.telegram.ui.Components.BackupImageView avatar=channelAvatar(c,side,image);
-        avatar.setContentDescription(image==null?"حروف نام کانال":"عکس کانال");
-        box.addView(avatar,params);
-        String observed=Archive.field(p,"observed");
-        if(observed.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}"))observed=Solar.day(Solar.stamp(observed));
-        TextView details=new TextView(c);details.setTextSize(16);details.setTextIsSelectable(true);
-        details.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
-        details.setText(channel+"\n"+(members.isEmpty()?"تعداد اعضا در دسترس نیست":members)+
-          (image==null?"\nتصویر در دسترس نیست":"")+"\n\n"+(bio.isEmpty()?"توضیحات در دسترس نیست":bio)+
-          "\n\n"+Solar.fa(count+" پست ذخیره‌شده")+"\n"+(url.isEmpty()?"منبع • بکاپ":url+"\nمشاهده • "+observed));
-        box.addView(details);
-        showDialog(new AlertDialog.Builder(c).setTitle(channelTitle).setView(box).setPositiveButton("بازگشت",null).create());
+        if(!channel.isEmpty()&&!dead)presentFragment(ProfileActivity.forArchive(new ArchiveProfile(this)));
     }
     void folder(String[] row){
         if(running)return;

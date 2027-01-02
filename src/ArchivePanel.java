@@ -33,6 +33,7 @@ final class ArchivePanel {
     MonthlyImport importer;
     boolean channels,visible;
     volatile boolean busy;
+    final Months.PublicDrive drive=new Months.PublicDrive();
     Uri tree;
     String note="ابتدا ماه‌ها را انتخاب کنید";
     ArchivePanel(OfflineArchiveFragment h,Context c){
@@ -42,14 +43,16 @@ final class ArchivePanel {
         if(!grant.isEmpty())tree=Uri.parse(grant);
         body=new LinearLayout(c);body.setOrientation(LinearLayout.VERTICAL);
         body.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        status=h.cell(body,"",v->{if(busy)host.archive.paused=true;else start();});
+        status=h.cell(body,"",v->{if(busy){host.archive.paused=true;statusStopping();}else start(false);});
         totals=new TextView(c);totals.setTextSize(14);totals.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
         int pad=AndroidUtilities.dp(14);totals.setPadding(pad,pad,pad,pad);body.addView(totals);
         h.cell(body,"انتخاب فایل • ZIP، JSON یا manifest.json",v->pick(false));
         h.cell(body,"پوشهٔ مجاز دستگاه یا ارائه‌دهندهٔ Drive",v->pick(true))
             .setOnLongClickListener(v->{if(!busy)forgetTree();return true;});
         h.cell(body,"باز کردن پوشهٔ بکاپ در Drive",v->external(folder,true));
-        h.cell(body,"فهرست و پیوند ماه‌ها در Drive",v->links());
+        h.cell(body,"به‌روزرسانی فهرست Drive • نگه دارید برای پیوندها",v->{
+            if(!busy&&!manifestId.isEmpty())start(true);else if(!busy)pick(false);
+        }).setOnLongClickListener(v->{links();return true;});
         LinearLayout tabs=new LinearLayout(c);body.addView(tabs);
         for(String label:new String[]{"ماه‌ها","کانال‌ها","پاک کردن"}){
             TextView b=new TextView(c);b.setText(label);b.setTextSize(15);
@@ -83,7 +86,7 @@ final class ArchivePanel {
                     ids.add(p.getKey());names.put(p.getKey(),p.getValue().getAsString());
                 }
             }
-            if(host.catalog==null||!prefs.getBoolean("custom",false))
+            if(host.catalog==null||!prefs.getBoolean("custom",false)&&!prefs.getBoolean("remote",false))
                 host.catalog=new Months(host.archive,new ByteArrayInputStream(data.get("manifest").toString().getBytes("UTF-8")));
         }catch(FileNotFoundException missing){note="فهرست یا فایل محلی را انتخاب کنید";}
         catch(Exception e){note="فهرست پیش‌فرض در دسترس نیست";}
@@ -127,7 +130,8 @@ final class ArchivePanel {
         totals.setText((folder.isEmpty()?"دستگاه":"پشتیبان Drive")+(tree==null?"":" • پوشهٔ مجاز فعال")+"\n"+
             months.size()+" ماه • "+(peers.isEmpty()?"همهٔ کانال‌ها":peers.size()+" کانال")+" • باقی‌مانده "+pending+" ZIP / "+bytes+" بایت\n"+
             "هر ماه با ZIP کامل دریافت می‌شود. فقط پیام‌های کانال‌های انتخابی وارد می‌شوند.\n"+note);
-        status.setText("دریافت انتخاب‌ها / تلاش مجدد",true);
+        status.setText(tree==null&&!manifestId.isEmpty()&&!prefs.getBoolean("custom",false)?
+            "دریافت مستقیم از Drive / تلاش مجدد":"دریافت انتخاب‌ها / تلاش مجدد",true);
     }
     void render(){
         choices.removeAllViews();
@@ -158,7 +162,7 @@ final class ArchivePanel {
             box.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
             box.setMinHeight(AndroidUtilities.dp(49));box.setChecked(set.contains(k));
             box.setOnCheckedChangeListener((v,on)->{
-                if(busy){if(on!=set.contains(k))v.setChecked(!on);return;}
+                if(busy)return;
                 if(on)set.add(k);else set.remove(k);
                 summary();
             });
@@ -190,7 +194,7 @@ final class ArchivePanel {
     }
     void forgetTree(){
         if(tree!=null)try{ctx.getContentResolver().releasePersistableUriPermission(tree,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception ignored){}
-        tree=null;prefs.edit().remove("tree").apply();note="دسترسی پوشه برداشته شد";summary();
+        tree=null;prefs.edit().remove("tree").apply();note="دسترسی پوشه برداشته شد";if(!busy)summary();
     }
     void received(int request,Intent data){
         if(busy)return;
@@ -205,7 +209,7 @@ final class ArchivePanel {
             if(clip!=null)for(int i=0;i<clip.getItemCount();i++)local.add(clip.getItemAt(i).getUri());
             else if(data.getData()!=null)local.add(data.getData());
         }
-        start();
+        start(false);
     }
     String name(Uri uri)throws IOException{
         try(Cursor c=ctx.getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){
@@ -226,14 +230,21 @@ final class ArchivePanel {
         }catch(IOException e){in.close();throw e;}
     }
     void loadCatalog(Uri uri)throws Exception{
+        boolean remote=uri==null;
         ByteArrayOutputStream body=new ByteArrayOutputStream();
-        try(InputStream in=read(uri,0)){
+        try(InputStream in=remote?drive.open(manifestId,"manifest.json",0):read(uri,0)){
             byte[] b=new byte[8192];
-            for(int n;(n=in.read(b))!=-1;){if(body.size()+n>2097152)throw new IOException();body.write(b,0,n);}
+            for(int n;(n=in.read(b))!=-1;){host.archive.check();if(body.size()+n>2097152)throw new IOException();body.write(b,0,n);}
         }
         Months list=new Months(host.archive,new ByteArrayInputStream(body.toByteArray()));
+        if(list.items.isEmpty())throw new IOException("Empty catalog");
+        if(remote){
+            for(JsonObject entry:list.items.values())
+                if(!Archive.field(entry,"drive_file_id").matches("[a-zA-Z0-9_-]{10,160}"))throw new IOException("Missing ID");
+            host.archive.check();forgetTree();local.clear();files.clear();
+        }
         host.archive.db.exec("INSERT OR REPLACE INTO catalog VALUES(1,?)",body.toString("UTF-8"));
-        prefs.edit().putBoolean("custom",true).apply();
+        prefs.edit().putBoolean("custom",!remote).putBoolean("remote",remote).apply();
         host.catalog=list;months.retainAll(list.items.keySet());resetCatalog();
     }
     void loadTree()throws Exception{
@@ -251,13 +262,22 @@ final class ArchivePanel {
         files.clear();files.putAll(found);
         if(found.containsKey("manifest.json"))loadCatalog(found.get("manifest.json"));
     }
-    void start(){
+    void statusStopping(){status.setText("در حال توقف…",true);}
+    void start(boolean refresh){
         if(busy)return;
+        if(!refresh&&local.isEmpty()&&tree==null&&months.isEmpty()){
+            note="ابتدا ماه را انتخاب کنید";summary();return;
+        }
         busy=true;host.archive.paused=false;
-        status.setText("در حال خواندن • توقف",true);
+
+        status.setText(refresh?"دریافت فهرست • توقف":"در حال دریافت • توقف",true);
         host.worker.execute(()->{
             int count=0,done=0;
             try{
+                if(refresh){
+                    loadCatalog(null);
+                    note="فهرست به‌روز شد • "+host.catalog.items.size()+" ماه";
+                }else{
                 boolean direct=!local.isEmpty();
                 if(!direct&&tree!=null)loadTree();
                 for(Uri u:new ArrayList<>(local)){
@@ -283,17 +303,21 @@ final class ArchivePanel {
                     host.archive.check();
                     Set<String> ids=interested(k);
                     if(!peers.isEmpty()&&ids.isEmpty())continue;
-                    importer.run(k,ids,(id,file,offset)->read(files.get(file),offset),
+                    boolean online=!direct&&tree==null&&!manifestId.isEmpty()&&!prefs.getBoolean("custom",false);
+                    importer.run(k,ids,online?drive:(id,file,offset)->read(files.get(file),offset),
                         (n,size)->AndroidUtilities.runOnUIThread(()->{
-                            if(!host.dead&&busy)status.setText(k+" • "+n+" / "+size+" • توقف",true);
+                            if(!host.dead&&busy&&!host.archive.paused)status.setText(k+" • "+n+" / "+size+" • توقف",true);
                         }));
                     count+=host.archive.changed;done++;
                 }
                 note=count+" تغییر • "+done+" فایل";
+                }
             }catch(Exception e){
                 note=host.archive.paused?"متوقف شد • برای ادامه دوباره بزنید":
+                    e instanceof Months.AccessDenied?"دسترسی مستقیم مجاز نیست • فایل را با انتخابگر Drive باز کنید":
+                    "SHA-256".equals(e.getMessage())?"هش ZIP مطابقت ندارد • فهرست را به‌روز و دوباره دریافت کنید":
                     e instanceof FileNotFoundException?"ZIP انتخابی را از Drive یا دستگاه انتخاب کنید":
-                    "خطای دسترسی یا صحت • فایل را دوباره انتخاب کنید";
+                    "خطای شبکه یا فایل • تلاش مجدد یا انتخاب فایل محلی";
             }
             AndroidUtilities.runOnUIThread(()->{
                 if(host.dead)return;

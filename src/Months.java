@@ -12,32 +12,42 @@ final class Months {
     final Archive archive;
     final Map<String,JsonObject> items=new TreeMap<>();
     interface Remote {InputStream open(String id,String name,long offset) throws IOException;}
+    static final class AccessDenied extends IOException {private static final long serialVersionUID=1L;}
     static final class PublicDrive implements Remote {
         public InputStream open(String id,String name,long offset)throws IOException{
             if(!id.matches("[A-Za-z0-9_-]{10,160}"))throw new IOException("Invalid Drive identifier");
-            HttpURLConnection c=(HttpURLConnection)URI.create("https://drive.usercontent.google.com/download?id="+id+"&export=download&confirm=t").toURL().openConnection();
+            HttpURLConnection c=(HttpURLConnection)URI.create("https://drive.usercontent.google.com/download?export=download&id="+id).toURL().openConnection();
             c.setInstanceFollowRedirects(false);
             c.setUseCaches(false);
             c.setConnectTimeout(15000);
-            c.setReadTimeout(45000);
+            c.setReadTimeout(15000);
             c.setRequestProperty("Accept-Encoding","identity");
             if(offset>0)c.setRequestProperty("Range","bytes="+offset+"-");
-            int code=c.getResponseCode();
-            if(code!=200 && code!=206 || String.valueOf(c.getContentType()).startsWith("text/html")){
-                c.disconnect();
-                throw new IOException("Drive HTTP "+code);
-            }
-            InputStream in=c.getInputStream();
-            if(offset>0 && code==200){
-                try{
+            try{
+                int code=c.getResponseCode();
+                String type=String.valueOf(c.getContentType()).toLowerCase(Locale.ROOT);
+                if(code==429||code>=500)throw new IOException("Temporary Drive error");
+                if(code!=200&&code!=206||type.contains("html")||
+                    code==206&&!String.valueOf(c.getHeaderField("Content-Range")).startsWith("bytes "+offset+"-"))
+                    throw new AccessDenied();
+                BufferedInputStream in=new BufferedInputStream(c.getInputStream());
+                in.mark(4);
+                int first=in.read();
+                if((offset==0||code==200)&&(first=='<'||name.endsWith(".zip")&&(first!='P'||in.read()!='K')))throw new AccessDenied();
+                in.reset();
+                if(code==200&&offset>0){
                     while(offset>0){
                         long n=in.skip(offset);
                         if(n==0){if(in.read()<0)throw new EOFException();n=1;}
                         offset-=n;
                     }
-                }catch(IOException e){in.close();throw e;}
-            }
-            return in;
+                }
+                return new FilterInputStream(in){
+                    @Override public void close()throws IOException{
+                        try{super.close();}finally{c.disconnect();}
+                    }
+                };
+            }catch(IOException|RuntimeException e){c.disconnect();throw e;}
         }
     }
     static final class Drive implements Remote {

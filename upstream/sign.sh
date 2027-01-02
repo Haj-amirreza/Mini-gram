@@ -17,7 +17,11 @@ grep -F "package: name='org.minigram.nativeapp.web'" "$work/info"
 grep -F "application-label:'Mini Gram Native'" "$work/info"
 grep -F "native-code:" "$work/info" | grep -F "'$abi'"
 "$tools/aapt2" dump permissions "$input" >"$work/permissions"
-if grep -E 'android.permission.(INTERNET|READ_CONTACTS|CAMERA|READ_PHONE_STATE|REQUEST_INSTALL_PACKAGES)' "$work/permissions"; then exit 1; fi
+if grep -E 'android.permission.(READ_CONTACTS|CAMERA|READ_PHONE_STATE|REQUEST_INSTALL_PACKAGES)' "$work/permissions"; then exit 1; fi
+"$tools/aapt2" dump xmltree "$input" --file AndroidManifest.xml >"$work/manifest"
+grep -q networkSecurityConfig "$work/manifest"
+"$tools/aapt2" dump xmltree "$input" --file res/xml/mini_network.xml >"$work/network"
+grep -qF drive.usercontent.google.com "$work/network"
 if grep -F "application-debuggable" "$work/info"; then exit 1; fi
 cert=$(cat "$here/native-cert.sha256")
 actual=$(keytool -exportcert -keystore "$dir/native.p12" -storepass:file "$dir/password" -alias native | sha256sum | cut -d' ' -f1)

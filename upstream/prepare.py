@@ -23,8 +23,8 @@ section(launch,signature,'\n    }',signature+'\n        return new OfflineArchiv
 replace(lib/'src/main/res/xml/provider_paths.xml','</paths>','<files-path name="archive_media" path="archive_media/"/>\n</paths>')
 for f in pathlib.Path('src').glob('*.java'):
     shutil.copy(f,target)
-replace(root/'gradle.properties','APP_VERSION_CODE=7494','APP_VERSION_CODE=7495')
-replace(root/'gradle.properties','APP_VERSION_NAME=13.5.0','APP_VERSION_NAME=13.5.1')
+replace(root/'gradle.properties','APP_VERSION_CODE=7494','APP_VERSION_CODE=7496')
+replace(root/'gradle.properties','APP_VERSION_NAME=13.5.0','APP_VERSION_NAME=13.5.2')
 replace(target.parent/'messenger/ApplicationLoader.java','AndroidUtilities.runOnUIThread(ApplicationLoader::startPushService);','// Local archive does not start push.')
 for module in (lib,app):
     replace(module/'build.gradle',"apply plugin: 'com.google.gms.google-services'",'// No Firebase registration for this diagnostic build.')
@@ -42,8 +42,17 @@ replace(manifest,'@mipmap/ic_launcher_sa','@drawable/minigram_native_icon')
 res=app/'src/main/res/drawable'
 res.mkdir(exist_ok=True)
 shutil.copy('native/res/drawable/icon.xml',res/'minigram_native_icon.xml')
-replace(manifest,'    <application','''    <uses-permission android:name="android.permission.INTERNET" tools:node="remove"/>
-    <application''')
+# The archive client uses platform HTTPS. Trust system roots only for the
+# public Google download host. MTProto startup remains disabled separately.
+replace(lib/'src/main/AndroidManifest.xml','android:usesCleartextTraffic="true"',
+        'android:usesCleartextTraffic="false" android:networkSecurityConfig="@xml/mini_network"')
+(lib/'src/main/res/xml/mini_network.xml').write_text("""<network-security-config>
+    <base-config cleartextTrafficPermitted="false"><trust-anchors/></base-config>
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="false">drive.usercontent.google.com</domain>
+        <trust-anchors><certificates src="system"/></trust-anchors>
+    </domain-config>
+</network-security-config>""")
 replace(lib/'src/main/AndroidManifest.xml','android:allowBackup="true"','android:allowBackup="false"')
 # No account activation in this build. Do not initialize MTProto with a demo ID.
 loader = target.parent/'messenger/ApplicationLoader.java'

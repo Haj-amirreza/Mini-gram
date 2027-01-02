@@ -25,7 +25,7 @@ for apk in candidates:
     xml=subprocess.check_output([tool,"dump","xmltree",apk,"--file","AndroidManifest.xml"],text=True)
     if "android:testOnly(0x01010272)=true" in xml:raise SystemExit("IDE-only package")
     permissions=dump('permissions',apk)
-    if 'android.permission.INTERNET' in permissions:raise SystemExit('Unexpected internet access')
+    if 'android.permission.INTERNET' not in permissions or 'networkSecurityConfig' not in xml:raise SystemExit('Missing Drive networking configuration')
     with zipfile.ZipFile(apk) as z:
         if not any(n.startswith('lib/'+abi+'/libtmessages') for n in z.namelist()):continue
         if z.testzip():raise SystemExit('Corrupt ZIP')

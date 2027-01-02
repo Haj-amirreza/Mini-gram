@@ -47,6 +47,18 @@ public class OfflineArchiveFragment extends BaseFragment {
         detail.initialMonth=archive.filterMonth;
         presentFragment(detail);
     }
+    private org.telegram.ui.Components.BackupImageView channelAvatar(Context c,int size,android.graphics.Bitmap image){
+        org.telegram.ui.Components.BackupImageView avatar=new org.telegram.ui.Components.BackupImageView(c);
+        avatar.setRoundRadius(size/2);
+        if(image!=null)avatar.setImageBitmap(image);
+        else{
+            org.telegram.ui.Components.AvatarDrawable letters=new org.telegram.ui.Components.AvatarDrawable();
+            letters.setInfo(channel.hashCode()&Integer.MAX_VALUE,channelTitle,null);
+            letters.setTextSize(size/3);
+            avatar.setImageDrawable(letters);
+        }
+        return avatar;
+    }
     private void profile(){
         if(channel.isEmpty())return;
         String count=archive.db.rows("SELECT count(*) FROM messages WHERE channel=?",channel).get(0)[0];
@@ -56,17 +68,20 @@ public class OfflineArchiveFragment extends BaseFragment {
         LinearLayout box=new LinearLayout(c);box.setOrientation(LinearLayout.VERTICAL);
         int pad=AndroidUtilities.dp(22);box.setPadding(pad,0,pad,pad);
         android.graphics.Bitmap image=ChannelFeed.avatar(c,profiles,channel);
-        if(image!=null){
-            org.telegram.ui.Components.BackupImageView avatar=new org.telegram.ui.Components.BackupImageView(c);
-            int side=AndroidUtilities.dp(90);avatar.setRoundRadius(side/2);avatar.setImageBitmap(image);
-            LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(side,side);params.gravity=android.view.Gravity.CENTER_HORIZONTAL;
-            box.addView(avatar,params);
-        }
+        int side=AndroidUtilities.dp(110);
+        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(side,side);
+        params.gravity=android.view.Gravity.CENTER_HORIZONTAL;
+        params.bottomMargin=AndroidUtilities.dp(14);
+        org.telegram.ui.Components.BackupImageView avatar=channelAvatar(c,side,image);
+        avatar.setContentDescription(image==null?"حروف نام کانال":"عکس کانال");
+        box.addView(avatar,params);
+        String observed=Archive.field(p,"observed");
+        if(observed.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}"))observed=Solar.day(Solar.stamp(observed));
         TextView details=new TextView(c);details.setTextSize(16);details.setTextIsSelectable(true);
         details.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
         details.setText(channel+"\n"+(members.isEmpty()?"تعداد اعضا در دسترس نیست":members)+
           (image==null?"\nتصویر در دسترس نیست":"")+"\n\n"+(bio.isEmpty()?"توضیحات در دسترس نیست":bio)+
-          "\n\n"+Solar.fa(count+" پست ذخیره‌شده")+"\n"+(url.isEmpty()?"منبع • بکاپ":url+"\nمشاهده • "+Archive.field(p,"observed")));
+          "\n\n"+Solar.fa(count+" پست ذخیره‌شده")+"\n"+(url.isEmpty()?"منبع • بکاپ":url+"\nمشاهده • "+observed));
         box.addView(details);
         showDialog(new AlertDialog.Builder(c).setTitle(channelTitle).setView(box).setPositiveButton("بازگشت",null).create());
     }
@@ -123,6 +138,15 @@ public class OfflineArchiveFragment extends BaseFragment {
     }
     public View createView(Context c){
         LocaleController.isRTL=true;
+        if(archive==null){
+            vault=new LocalVault(c);
+            archive=vault.store;archive.filterMonth=initialMonth;
+            profiles=LocalVault.asset(c,"profiles.json");
+        }
+        if(profiles.has(channel)){
+            String title=Archive.field(profiles.getAsJsonObject(channel),"title");
+            if(!title.isEmpty())channelTitle=title;
+        }
         actionBar.createMenu().addItem(81,org.telegram.messenger.R.drawable.msg_settings).setContentDescription("تنظیمات");
         actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick(){
             @Override public void onItemClick(int id){if(panel!=null&&panel.visible)panel.close();else if(id==81)settings();else if(id==82)profile();else if(id==-1)finishFragment();}
@@ -132,12 +156,11 @@ public class OfflineArchiveFragment extends BaseFragment {
         if(!channel.isEmpty()){
             actionBar.setBackButtonImage(org.telegram.messenger.R.drawable.ic_ab_back);
             actionBar.setTitleActionRunnable(this::profile);
-            actionBar.createMenu().addItem(82,org.telegram.messenger.R.drawable.msg_folders_channels).setContentDescription("نمایهٔ کانال");
-        }
-        if(archive==null){
-            vault=new LocalVault(c);
-            archive=vault.store;archive.filterMonth=initialMonth;
-            profiles=LocalVault.asset(c,"profiles.json");
+            ActionBarMenuItem profileItem=actionBar.createMenu().addItem(82,0);
+            int side=AndroidUtilities.dp(38);
+            profileItem.setContentDescription("نمایهٔ کانال");
+            profileItem.addView(channelAvatar(c,side,ChannelFeed.avatar(c,profiles,channel)),
+                new FrameLayout.LayoutParams(side,side,android.view.Gravity.CENTER));
         }
         panel=null;
         LinearLayout layout=new LinearLayout(c);

@@ -28,7 +28,7 @@ final class ChannelFeed extends BaseAdapter {
         String file=Archive.field(profiles.getAsJsonObject(key),"photo");
         if(!file.matches("[a-z0-9_]+[.]jpg"))return null;
         Bitmap image=avatars.get(file);
-        if(image!=null)return image;
+        if(image!=null&&!image.isRecycled())return image;
         try(InputStream in=c.getAssets().open("avatars/"+file)){
             image=BitmapFactory.decodeStream(in);if(image!=null)avatars.put(file,image);
             return image;

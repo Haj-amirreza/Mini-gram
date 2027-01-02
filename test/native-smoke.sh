@@ -88,6 +88,7 @@ assert match(conversation,'آزمایشی') is not None and match(conversation,'
 tap(next(n for n in conversation if n.get('content-desc')=='نمایهٔ کانال'))
 profile=screen('profile')
 assert match(profile,'پست ذخیره‌شده') is not None
+assert match(profile,'تصویر در دسترس نیست') is not None
 tap(match(profile,'بازگشت'))
 assert match(screen('returned'),'آزمایشی') is not None
 PY

@@ -100,11 +100,16 @@ final class ChannelFeed extends BaseAdapter {
             d.id=r[0].hashCode()&Integer.MAX_VALUE;d.name=title(r[0],r[1]);
             d.message=r[4].isEmpty()?r[5]:r[4];d.date=epoch(r[7]);d.localDate=Solar.day(r[7]);
             d.localAvatar=avatar(c,h.profiles,r[0]);
+            cell.setFocusable(false);
+            cell.setOnClickListener(v->h.showChannel(new String[]{r[0],d.name}));
+            cell.setOnLongClickListener(v->{h.folder(r);return true;});
             cell.setDialog(d);cell.setContentDescription(d.name+"\n"+d.message);return cell;
         }
         LinearLayout row=new LinearLayout(c);row.setOrientation(LinearLayout.VERTICAL);
+        row.setContentDescription(r[1]);
         if(!chat)row.addView(label(r[0]));
         if(i==0||getItem(i-1)==null||!Solar.day(r[4]).equals(Solar.day(getItem(i-1)[4])))row.addView(label(Solar.day(r[4])));
+        if(r[1].isEmpty()&&r[2].isEmpty())row.addView(label("متن یا رسانه در بکاپ موجود نیست"));
         if(!r[1].isEmpty()){
             TLRPC.TL_message msg=new TLRPC.TL_message();
             msg.message=r[1];msg.id=(int)Long.parseLong(r[6]);msg.date=epoch(r[4]);

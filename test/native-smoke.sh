@@ -82,5 +82,12 @@ subprocess.run(['adb','shell','input','keyevent','4'],check=True)
 channels=screen('home')
 assert match(channels,'Mini Sample') is not None
 tap(match(channels,'Mini Sample'))
-assert match(screen('message'),'آزمایشی') is not None
+conversation=screen('message')
+assert match(conversation,'نمایهٔ کانال') is not None and match(conversation,'Mini Gram Native') is None
+assert match(conversation,'آزمایشی') is not None and match(conversation,'فروردین') is not None
+tap(next(n for n in conversation if n.get('content-desc')=='نمایهٔ کانال'))
+profile=screen('profile')
+assert match(profile,'پست ذخیره‌شده') is not None
+tap(match(profile,'بازگشت'))
+assert match(screen('returned'),'آزمایشی') is not None
 PY

@@ -26,6 +26,10 @@ public class Run implements Archive.DB {
     static InputStream data(String s){return new ByteArrayInputStream(s.getBytes(java.nio.charset.StandardCharsets.UTF_8));}
     public static void main(String[] args)throws Exception{
         DriveTransport.test();
+        assert Solar.stamp("2026-03-20T20:29:59Z").equals("1404-12-29 23:59:59");
+        assert Solar.stamp("2026-03-20T20:30:00Z").equals("1405-01-01 00:00:00");
+        assert Solar.stamp("2026-12-21T20:30:00Z").equals("1405-10-01 00:00:00");
+        assert Solar.date(java.time.LocalDate.parse("2025-03-20")).equals("1403-12-30");
         Run db=new Run();
         File root=new File(args[0]);
         root.mkdirs();

@@ -39,7 +39,7 @@ if [[ -n "${MINIGRAM_SOURCE:-}" ]]; then
   printf "%s" "$MINIGRAM_SOURCE" >"$out/assets/source.txt"
 fi
 "$tools/aapt2" link -I "$api"  -A "$out/assets" --manifest native/AndroidManifest.xml -o "$out/base.apk" "$out/res.zip"
-javac -encoding UTF-8 --release 8 -cp "$api:$gson" -d "$out/classes" src/Archive.java src/Months.java native/*.java
+javac -encoding UTF-8 --release 8 -cp "$api:$gson" -d "$out/classes" src/Solar.java src/Archive.java src/Months.java native/*.java
 jar cf "$out/classes.jar" -C "$out/classes" .
 "$tools/d8" --min-api 26 --lib "$api" --output "$out" "$out/classes.jar" "$gson"
 (cd "$out" && zip -q base.apk classes.dex)

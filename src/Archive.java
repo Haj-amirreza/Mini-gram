@@ -33,6 +33,17 @@ final class Archive {
     }
 
     Set<String> selected=Collections.emptySet();
+    interface Preview {void add(String key,String peer,String title,String id);}
+    Preview preview;
+    Set<String> wanted=Collections.emptySet();
+    boolean nativeMode;
+    void nativeSchema(){
+        nativeMode=true;
+        if(db.rows("PRAGMA table_info(messages)").stream().noneMatch(r->"stamp".equals(r[1])))
+            db.exec("ALTER TABLE messages ADD COLUMN stamp TEXT NOT NULL DEFAULT ''");
+        db.exec("CREATE INDEX IF NOT EXISTS timeline ON messages(channel,stamp,mid)");
+        db.exec("CREATE TABLE IF NOT EXISTS coverage(solar TEXT,sha TEXT,peer TEXT,PRIMARY KEY(solar,sha,peer))");
+    }
     int media;
     String folder="", filterMonth="", importing="";
     static final ZoneId TEHRAN=ZoneId.of("Asia/Tehran");
@@ -64,6 +75,7 @@ final class Archive {
     List<String[]> list(String channel, String query, int offset) {
         String[] args = {channel,channel,filterMonth,filterMonth,folder,folder};
         String filter = "(?='' OR channel=?) AND (?='' OR month=?) AND (?='' OR coalesce((SELECT name FROM folders WHERE peer=channel),category)=?)";
+        if(nativeMode)filter=filter.replace("month=?","substr(stamp,1,7)=?");
         String photos="(lower(path) GLOB '*.png' OR lower(path) GLOB '*.jpg' OR lower(path) GLOB '*.jpeg' OR lower(path) GLOB '*.webp')";
         String voice="(lower(path) GLOB '*.ogg' OR lower(path) GLOB '*.opus' OR lower(path) GLOB '*.oga')";
         if(media!=0) filter+=" AND path<>'' AND "+(media==1?photos:media==2?voice:"NOT "+photos+" AND NOT "+voice);
@@ -71,11 +83,13 @@ final class Archive {
         for (String token : normalize(query).split("[^\\p{L}\\p{N}]+"))
             if (!token.isEmpty()) match.append(token.toLowerCase(Locale.ROOT)).append("* ");
         if (channel.isEmpty() && media==0 && match.length()==0)
-            return db.rows("SELECT channel,title,coalesce((SELECT name FROM folders WHERE peer=channel),category) AS effective,count(*),substr(body,1,120),path,max(mid) FROM messages WHERE "+filter+" GROUP BY channel ORDER BY effective,title,channel LIMIT 100 OFFSET "+offset,args);
+            if(nativeMode)return db.rows("SELECT channel,title,category,count(*),substr(body,1,128),path,max(stamp||printf('%020d',mid)),stamp FROM messages WHERE "+filter+" GROUP BY channel ORDER BY max(stamp||printf('%020d',mid)) DESC LIMIT 100 OFFSET "+offset,args);
+            else return db.rows("SELECT channel,title,coalesce((SELECT name FROM folders WHERE peer=channel),category) AS effective,count(*),substr(body,1,120),path,max(mid) FROM messages WHERE "+filter+" GROUP BY channel ORDER BY effective,title,channel LIMIT 100 OFFSET "+offset,args);
         if (match.length()>0) {
             filter += " AND messages.rowid IN (SELECT docid FROM search WHERE body MATCH ?)";
             args = new String[]{channel,channel,filterMonth,filterMonth,folder,folder,match.toString().trim()};
         }
+        if(nativeMode)return db.rows("SELECT title,body,path,coalesce(blob,''),stamp,channel,mid FROM messages LEFT JOIN files USING(path) WHERE "+filter+" ORDER BY stamp DESC,mid DESC,channel LIMIT 100 OFFSET "+offset,args);
         return db.rows("SELECT title,body,path,coalesce(blob,'') FROM messages LEFT JOIN files USING(path) WHERE "+filter+" ORDER BY mid DESC,channel LIMIT 100 OFFSET "+offset,args);
     }
 
@@ -108,15 +122,20 @@ final class Archive {
         if (body.isEmpty()) body=field(m,"message","caption");
         String key=month(field(m,"date_unixtime","date","timestamp"));
         if(!importing.isEmpty() && !key.equals(importing)) throw new IOException("Wrong month or missing date");
+        String stamp=nativeMode?Solar.stamp(field(m,"date_unixtime","date","timestamp")):"";
+        String solar=stamp.isEmpty()?"":stamp.substring(0,7);
+        if(preview!=null){preview.add(solar,channel,title,mid);return;}
+        if(!wanted.isEmpty()&&!wanted.contains(solar))return;
         String path=field(m,"photo","file","media_path","voice","document");
         if (!path.isEmpty()) path=dir+path;
-        List<String[]> old=db.rows("SELECT rowid,title,category,body,path,month FROM messages WHERE channel=? AND mid=?",channel,mid);
+        List<String[]> old=db.rows("SELECT rowid,title,category,body,path,month"+(nativeMode?",stamp":"")+" FROM messages WHERE channel=? AND mid=?",channel,mid);
         if (!old.isEmpty()) {
             String[] r=old.get(0);
-            if (title.equals(r[1]) && category.equals(r[2]) && body.equals(r[3]) && path.equals(r[4]) && key.equals(r[5])) return;
+            if (title.equals(r[1]) && category.equals(r[2]) && body.equals(r[3]) && path.equals(r[4]) && key.equals(r[5])&&(!nativeMode||stamp.equals(r[6]))) return;
             db.exec("DELETE FROM search WHERE docid=?",r[0]);
         }
-        db.exec("INSERT OR REPLACE INTO messages VALUES(?,?,?,?,?,?,?)",channel,mid,title,category,body,path,key);
+        if(nativeMode) db.exec("INSERT OR REPLACE INTO messages(channel,mid,title,category,body,path,month,stamp) VALUES(?,?,?,?,?,?,?,?)",channel,mid,title,category,body,path,key,stamp);
+        else db.exec("INSERT OR REPLACE INTO messages(channel,mid,title,category,body,path,month) VALUES(?,?,?,?,?,?,?)",channel,mid,title,category,body,path,key);
         db.exec("INSERT INTO search(docid,body) SELECT rowid,? FROM messages WHERE channel=? AND mid=?",normalize(title+" "+body),channel,mid);
         changed++;
     }
@@ -199,12 +218,13 @@ final class Archive {
         boolean json=lower.matches(".*\\.jsonl?");
         if (!json && !lower.matches(".*\\.(pdf|jpg|jpeg|png|webp|ogg|oga|opus|docx?|xlsx?|pptx?|txt)")) return;
         if (lower.endsWith("status.txt")) return;
-        if(!selected.isEmpty()&&!json && db.rows("SELECT 1 FROM messages WHERE path=? LIMIT 1",name).isEmpty())return;
+        if(preview!=null&&!json)return;
+        if(!nativeMode&&!selected.isEmpty()&&!json && db.rows("SELECT 1 FROM messages WHERE path=? LIMIT 1",name).isEmpty())return;
         File tmp=File.createTempFile("imp",".part",root);
         try {
             copy(in,tmp);
             String sha=hash(tmp);
-            if(selected.isEmpty()&&!db.rows("SELECT 1 FROM manifest WHERE source=? AND version=1 AND hash=?",source,sha).isEmpty()) return;
+            if(!nativeMode&&selected.isEmpty()&&!db.rows("SELECT 1 FROM manifest WHERE source=? AND version=1 AND hash=?",source,sha).isEmpty()) return;
             long size=tmp.length();
             if(json) {
                 headers.clear();
@@ -215,7 +235,7 @@ final class Archive {
                 if(!dest.exists() && !tmp.renameTo(dest)) throw new IOException("Media storage failed");
                 db.exec("INSERT OR REPLACE INTO files VALUES(?,?)",name,blob);
             }
-            if(selected.isEmpty())db.exec("INSERT OR REPLACE INTO manifest VALUES(?,1,?,?)",source,sha,""+size);
+            if(!nativeMode&&selected.isEmpty())db.exec("INSERT OR REPLACE INTO manifest VALUES(?,1,?,?)",source,sha,""+size);
         } finally { tmp.delete(); }
     }
     void load(String name,InputStream in) throws Exception {

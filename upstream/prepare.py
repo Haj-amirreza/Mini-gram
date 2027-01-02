@@ -23,8 +23,8 @@ section(launch,signature,'\n    }',signature+'\n        return new OfflineArchiv
 replace(lib/'src/main/res/xml/provider_paths.xml','</paths>','<files-path name="archive_media" path="archive_media/"/>\n</paths>')
 for f in pathlib.Path('src').glob('*.java'):
     shutil.copy(f,target)
-replace(root/'gradle.properties','APP_VERSION_CODE=7494','APP_VERSION_CODE=7496')
-replace(root/'gradle.properties','APP_VERSION_NAME=13.5.0','APP_VERSION_NAME=13.5.2')
+replace(root/'gradle.properties','APP_VERSION_CODE=7494','APP_VERSION_CODE=7497')
+replace(root/'gradle.properties','APP_VERSION_NAME=13.5.0','APP_VERSION_NAME=13.5.3')
 replace(target.parent/'messenger/ApplicationLoader.java','AndroidUtilities.runOnUIThread(ApplicationLoader::startPushService);','// Local archive does not start push.')
 for module in (lib,app):
     replace(module/'build.gradle',"apply plugin: 'com.google.gms.google-services'",'// No Firebase registration for this diagnostic build.')
@@ -109,3 +109,16 @@ for file in (lib/'src/main/AndroidManifest.xml',app/'src/main/AndroidManifest.xm
 # Constrain CMake without emulating an Android Studio deployment. The injected
 # ABI property marks an otherwise valid standalone APK android:testOnly.
 replace(lib/'build.gradle','    defaultConfig {\n        minSdk 23', '    defaultConfig {\n        ndk { abiFilters "'+abi+'" }\n        minSdk 23')
+# Render local dates and private, offline profile thumbnails in Telegram's preview path.
+cell=target/'Cells/DialogCell.java'
+replace(cell,'public static class CustomDialog {','''public static class CustomDialog {
+        public String localDate;
+        public android.graphics.Bitmap localAvatar;''')
+replace(cell,'timeString = LocaleController.stringForMessageListDate(customDialog.date);','timeString = customDialog.localDate != null ? customDialog.localDate : LocaleController.stringForMessageListDate(customDialog.date);')
+replace(cell,'avatarDrawable.setInfo(customDialog.id, customDialog.name, null);\n            if (isShareToStoryCell)', '''avatarDrawable.setInfo(customDialog.id, customDialog.name, null);
+            if (customDialog.localAvatar != null) {
+                avatarImage.setImageBitmap(customDialog.localAvatar);
+            } else if (isShareToStoryCell)''')
+replace(cell,'super.onInitializeAccessibilityNodeInfo(info);','''super.onInitializeAccessibilityNodeInfo(info);
+        if (customDialog != null && customDialog.localDate != null) info.setContentDescription(customDialog.name + " " + customDialog.message);''')
+replace(manifest,'</application>','''<service android:name="org.telegram.ui.ArchiveJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true" /></application>''')

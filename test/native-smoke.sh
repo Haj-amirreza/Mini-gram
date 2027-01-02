@@ -39,7 +39,7 @@ PY
 sleep 2
 adb exec-out screencap -p >evidence/settings.png
 adb shell uiautomator dump /sdcard/window.xml
-adb exec-out cat /sdcard/window.xml |grep -q 'مدیریت آرشیو'
+adb exec-out cat /sdcard/window.xml |grep -q 'وارد کردن بکاپ'
 cat >"$RUNNER_TEMP/NativeTest.json" <<'JSON'
 {"id":45,"name":"Mini Sample","messages":[{"id":4,"date":"2026-04-01T10:00:00+03:30","text":"سلام آزمایشی"}]}
 JSON
@@ -59,8 +59,9 @@ def match(nodes,label):
 def tap(n):
     x,y,r,b=map(int,re.findall(r'\d+',n.attrib['bounds']))
     subprocess.run(['adb','shell','input','tap',str((x+r)//2),str((y+b)//2)],check=True)
-tap(match(screen('menu'),'مدیریت آرشیو'))
-tap(match(screen('manager'),'ZIP، JSON'))
+tap(match(screen('menu'),'وارد کردن بکاپ'))
+tap(match(screen('manager'),'منبع بکاپ'))
+tap(match(screen('sources'),'ZIP، JSON'))
 docs=screen('picker')
 if match(docs,'NativeTest') is None:
     subprocess.run(['adb','shell','input','tap','68','135'],check=True)
@@ -74,6 +75,9 @@ channels=screen('channels')
 if match(channels,'NativeTest') is not None:
     subprocess.run(['adb','shell','input','keyevent','61','20','20','20','66'],check=True)
     channels=screen('retry')
+tap(match(channels,'فروردین'))
+tap(match(screen('preview'),'ورود انتخاب‌ها'))
+assert match(screen('imported'),'۱ تغییر') is not None
 subprocess.run(['adb','shell','input','keyevent','4'],check=True)
 channels=screen('home')
 assert match(channels,'Mini Sample') is not None

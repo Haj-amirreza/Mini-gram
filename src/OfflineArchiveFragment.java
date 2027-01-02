@@ -22,7 +22,11 @@ import java.time.YearMonth;
 
 public class OfflineArchiveFragment extends BaseFragment {
     final java.util.concurrent.ExecutorService worker=Executors.newSingleThreadExecutor();
-    SQLiteDatabase sql;
+    LocalVault vault;
+    ListView list;
+    ScrollView scroll;
+    ChannelFeed feed;
+    com.google.gson.JsonObject profiles=new com.google.gson.JsonObject();
     Archive archive;
     LinearLayout rows;
     ArchivePanel panel;
@@ -36,7 +40,7 @@ public class OfflineArchiveFragment extends BaseFragment {
     volatile boolean dead;
     EditText searchBox;
     String channelTitle="",initialMonth="";
-    private void showChannel(String[] row){
+    void showChannel(String[] row){
         OfflineArchiveFragment detail=new OfflineArchiveFragment();
         detail.channel=row[0];
         detail.channelTitle=row[1];
@@ -44,13 +48,29 @@ public class OfflineArchiveFragment extends BaseFragment {
         presentFragment(detail);
     }
     private void profile(){
-        if(channel.isEmpty()||running)return;
-        String[] totals=archive.db.rows("SELECT count(*),count(distinct month),sum(case when path<>'' then 1 else 0 end) FROM messages WHERE channel=?",channel).get(0);
-        showDialog(new AlertDialog.Builder(getContext()).setTitle(channelTitle).setMessage(
-            "شناسه • "+channel+"\nپیام‌ها • "+totals[0]+"\nماه‌ها • "+totals[1]+"\nپیوست‌ها • "+totals[2])
-            .setPositiveButton("بستن",null).create());
+        if(channel.isEmpty())return;
+        String count=archive.db.rows("SELECT count(*) FROM messages WHERE channel=?",channel).get(0)[0];
+        com.google.gson.JsonObject p=profiles.has(channel)?profiles.getAsJsonObject(channel):new com.google.gson.JsonObject();
+        String bio=Archive.field(p,"bio"),members=Archive.field(p,"count"),url=Archive.field(p,"source");
+        Context c=getContext();
+        LinearLayout box=new LinearLayout(c);box.setOrientation(LinearLayout.VERTICAL);
+        int pad=AndroidUtilities.dp(22);box.setPadding(pad,0,pad,pad);
+        android.graphics.Bitmap image=ChannelFeed.avatar(c,profiles,channel);
+        if(image!=null){
+            org.telegram.ui.Components.BackupImageView avatar=new org.telegram.ui.Components.BackupImageView(c);
+            int side=AndroidUtilities.dp(90);avatar.setRoundRadius(side/2);avatar.setImageBitmap(image);
+            LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(side,side);params.gravity=android.view.Gravity.CENTER_HORIZONTAL;
+            box.addView(avatar,params);
+        }
+        TextView details=new TextView(c);details.setTextSize(16);details.setTextIsSelectable(true);
+        details.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
+        details.setText(channel+"\n"+(members.isEmpty()?"تعداد اعضا در دسترس نیست":members)+
+          (image==null?"\nتصویر در دسترس نیست":"")+"\n\n"+(bio.isEmpty()?"توضیحات در دسترس نیست":bio)+
+          "\n\n"+Solar.fa(count+" پست ذخیره‌شده")+"\n"+(url.isEmpty()?"منبع • بکاپ":url+"\nمشاهده • "+Archive.field(p,"observed")));
+        box.addView(details);
+        showDialog(new AlertDialog.Builder(c).setTitle(channelTitle).setView(box).setPositiveButton("بازگشت",null).create());
     }
-    private void folder(String[] row){
+    void folder(String[] row){
         if(running)return;
         EditText input=new EditText(getContext());
         input.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
@@ -77,84 +97,81 @@ public class OfflineArchiveFragment extends BaseFragment {
     @Override public boolean onBackPressed(boolean invoked){
         if(!super.onBackPressed(invoked))return false;
         if(panel!=null&&panel.visible){if(invoked)panel.close();return false;}
-        if(!query.isEmpty()||archive.media!=0||page!=0){
-            if(invoked){query="";archive.media=0;page=0;searchBox.setText("");refresh();}
+        if(!query.isEmpty()||archive.media!=0||page!=0||!archive.folder.isEmpty()||channel.isEmpty()&&!archive.filterMonth.isEmpty()){
+            if(invoked){archive.folder="";archive.filterMonth="";query="";archive.media=0;page=0;searchBox.setText("");refresh();}
             return false;
         }
         return true;
     }
     void settings(){
-        showDialog(new AlertDialog.Builder(getContext()).setTitle("تنظیمات آرشیو").setItems(
-            new String[]{"مدیریت آرشیو","پوشه‌ها","همهٔ پیام‌ها","عکس‌ها","صدا","اسناد","ظاهر"},(d,i)->{
+        showDialog(new AlertDialog.Builder(getContext()).setTitle("تنظیمات").setItems(
+            new String[]{"وارد کردن بکاپ","پوشه‌ها","رسانه و فایل","ظاهر"},
+            new int[]{org.telegram.messenger.R.drawable.msg_download,org.telegram.messenger.R.drawable.msg_folders,
+                org.telegram.messenger.R.drawable.msg_media,org.telegram.messenger.R.drawable.msg_palette},(d,i)->{
                 if(i==0){if(panel==null)panel=new ArchivePanel(this,getContext());panel.open();return;}
                 if(running)return;
-                if(i==6){themes();return;}
+                if(i==3){themes();return;}
                 if(i==1){
                     List<String> names=new ArrayList<>();names.add("همهٔ پوشه‌ها");
                     for(String[] f:archive.db.rows("SELECT DISTINCT coalesce(f.name,m.category) AS categoryName FROM messages m LEFT JOIN folders f ON f.peer=m.channel WHERE coalesce(f.name,m.category)<>'' ORDER BY categoryName")) names.add(f[0]);
                     showDialog(new AlertDialog.Builder(getContext()).setTitle("پوشه‌ها").setItems(names.toArray(new String[0]),(dialog,n)->{
                         archive.folder=n==0?"":names.get(n);page=0;archive.media=0;refresh();
                     }).create());
-                }else{archive.media=i-2;page=0;refresh();}
+                }else showDialog(new AlertDialog.Builder(getContext()).setItems(
+                    new String[]{"همهٔ پیام‌ها","عکس‌ها","صدا","اسناد"},(dlg,n)->{archive.media=n;page=0;refresh();}).create());
             }).create());
     }
     public View createView(Context c){
         LocaleController.isRTL=true;
         actionBar.createMenu().addItem(81,org.telegram.messenger.R.drawable.msg_settings).setContentDescription("تنظیمات");
         actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick(){
-            @Override public void onItemClick(int id){if(panel!=null&&panel.visible)panel.close();else if(id==81)settings();else if(id==-1)finishFragment();}
+            @Override public void onItemClick(int id){if(panel!=null&&panel.visible)panel.close();else if(id==81)settings();else if(id==82)profile();else if(id==-1)finishFragment();}
         });
         actionBar.setTitle(channel.isEmpty()?"Mini Gram Native":channelTitle);
-        actionBar.setSubtitle(channel.isEmpty()?"آرشیو آفلاین":"نمایهٔ کانال");
+        actionBar.setSubtitle(channel.isEmpty()?"آرشیو آفلاین":channel+"  ·  نمایهٔ کانال");
         if(!channel.isEmpty()){
             actionBar.setBackButtonImage(org.telegram.messenger.R.drawable.ic_ab_back);
             actionBar.setTitleActionRunnable(this::profile);
+            actionBar.createMenu().addItem(82,org.telegram.messenger.R.drawable.msg_folders_channels).setContentDescription("نمایهٔ کانال");
         }
         if(archive==null){
-            sql=c.openOrCreateDatabase("offline_archive.db",0,null);
-            archive=new Archive(new Archive.DB(){
-                public void exec(String s,String... args){
-                    if(s.equals("BEGIN IMMEDIATE"))sql.beginTransaction();
-                    else if(s.equals("COMMIT")){sql.setTransactionSuccessful();sql.endTransaction();}
-                    else if(s.equals("ROLLBACK"))sql.endTransaction();
-                    else sql.execSQL(s,args);
-                }
-                public List<String[]> rows(String s,String... args){
-                    List<String[]> result=new ArrayList<>();
-                    try(Cursor cur=sql.rawQuery(s,args)){
-                        while(cur.moveToNext()){
-                            String[] row=new String[cur.getColumnCount()];
-                            for(int i=0;i<row.length;i++)row[i]=cur.getString(i);
-                            result.add(row);
-                        }
-                    }
-                    return result;
-                }
-            },new File(c.getFilesDir(),"archive_media"));
-            archive.filterMonth=initialMonth;
-            archive.db.exec("CREATE TABLE IF NOT EXISTS catalog(id INTEGER PRIMARY KEY, body TEXT)");
-            List<String[]> saved=archive.db.rows("SELECT body FROM catalog WHERE id=1");
-            if(!saved.isEmpty())try{
-                catalog=new Months(archive,new ByteArrayInputStream(saved.get(0)[0].getBytes("UTF-8")));
-            }catch(Exception ignored){archive.db.exec("DELETE FROM catalog");}
+            vault=new LocalVault(c);
+            archive=vault.store;archive.filterMonth=initialMonth;
+            profiles=LocalVault.asset(c,"profiles.json");
         }
+        panel=null;
         LinearLayout layout=new LinearLayout(c);
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         layout.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
         fragmentView=layout;
         EditText search=searchBox=new EditText(c);
-        search.setHint("جست‌وجوی محلی • Enter");
+        search.setHint(channel.isEmpty()?"جست‌وجو":"جست‌وجو در کانال");search.setHintTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
         search.setSingleLine();
         search.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
         search.setOnEditorActionListener((v,id,event)->{query=v.getText().toString();page=0;refresh();return true;});
         layout.addView(search);
-        ScrollView scroll=new ScrollView(c);
-        rows=new LinearLayout(c);
-        rows.setOrientation(LinearLayout.VERTICAL);
-        scroll.addView(rows);
-        layout.addView(scroll);
-        refresh();
+        list=new ListView(c);list.setDivider(null);
+        list.setBackgroundColor(getThemedColor(channel.isEmpty()?Theme.key_windowBackgroundWhite:Theme.key_windowBackgroundGray));
+        layout.addView(list,new LinearLayout.LayoutParams(-1,0,1));
+        scroll=new ScrollView(c);scroll.setVisibility(View.GONE);rows=new LinearLayout(c);
+        rows.setOrientation(LinearLayout.VERTICAL);scroll.addView(rows);layout.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        if(channel.isEmpty()&&!vault.seeded()&&!profiles.entrySet().isEmpty()){
+            running=true;
+            actionBar.setSubtitle("آرشیو آفلاین  ·  آماده‌سازی دی ۱۴۰۵");
+            worker.execute(()->{
+                boolean ok=true;
+                try{vault.seed();}catch(Exception e){ok=false;}
+                final boolean success=ok;
+                AndroidUtilities.runOnUIThread(()->{
+                    if(dead)return;running=false;
+                    actionBar.setSubtitle(success?"دی ۱۴۰۵  ·  ناقص":"آرشیو آفلاین  ·  ورود ماه داخلی ناموفق");
+                    refresh();
+                });
+            });
+        }else refresh();
+        if(channel.isEmpty()&&c.getSharedPreferences(BackupSource.PREF,0).getBoolean("auto",false)
+          &&c.getSystemService(android.app.job.JobScheduler.class).getPendingJob(ArchiveJob.ID)==null)ArchiveJob.schedule(c,true);
         return layout;
     }
     TextSettingsCell cell(LinearLayout layout,String text,View.OnClickListener click){
@@ -164,60 +181,36 @@ public class OfflineArchiveFragment extends BaseFragment {
         layout.addView(item);
         return item;
     }
-    String label(String key){
-        if(key.isEmpty())return "همهٔ ماه‌ها";
-        return YearMonth.parse(key).format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy",new Locale("fa")));
-    }
-    Months catalog;
-    void monthFilters(LinearLayout rows){
-        cell(rows,label(archive.filterMonth)+" • انتخاب ماه",v->{
-            if(panel.busy)return;
-            List<String[]> months=archive.db.rows("SELECT month,count(*) FROM messages WHERE month<>'' GROUP BY month ORDER BY month DESC");
-            String[] names=new String[months.size()+1];
-            names[0]=label("");
-            int i=1;
-            for(String[] m:months){
-                List<String[]> info=archive.db.rows("SELECT status,size FROM installed WHERE month=?",m[0]);
-                String coverage="پوشش نامشخص";
-                if(!info.isEmpty()){
-                    String state=info.get(0)[0];
-                    coverage=(state.equals("partial")?"ناقص":state.equals("complete")?"کامل":"نامشخص")+" • "+info.get(0)[1]+" بایت";
-                }
-                names[i++]=label(m[0])+" • "+m[1]+" • "+coverage;
-            }
-            showDialog(new AlertDialog.Builder(getContext()).setItems(names,(dialog,n)->{
-                archive.filterMonth=n==0?"":months.get(n-1)[0];page=0;panel.close();
-            }).create());
-        });
-        if(!archive.filterMonth.isEmpty())cell(rows,"حذف "+label(archive.filterMonth),v->{
-            String key=archive.filterMonth;
-            showDialog(new AlertDialog.Builder(getContext()).setMessage("فقط "+label(key)+" حذف شود؟")
-                .setPositiveButton("حذف",(dialog,n)->{if(!panel.busy){archive.removeMonth(key);archive.filterMonth="";page=0;panel.close();}})
-                .setNegativeButton("لغو",null).create());
-        });
+    void storedMonths(boolean delete){
+        List<String[]> items=archive.db.rows("SELECT substr(stamp,1,7),count(*) FROM messages WHERE stamp<>'' GROUP BY 1 ORDER BY 1 DESC");
+        ArrayList<String> labels=new ArrayList<>();if(!delete)labels.add("همهٔ ماه‌ها");
+        for(String[] r:items)labels.add(Solar.label(r[0])+"   ·   "+Solar.fa(r[1]));
+        showDialog(new AlertDialog.Builder(getContext()).setTitle(delete?"حذف از دستگاه":"ماه‌های ذخیره‌شده")
+          .setItems(labels.toArray(new String[0]),(d,i)->{
+            if(delete){
+                String key=items.get(i)[0];
+                showDialog(new AlertDialog.Builder(getContext()).setMessage("حذف پیام‌های "+Solar.label(key)+"؟")
+                  .setPositiveButton("حذف",(x,y)->{
+                    ArchiveJob.schedule(getContext(),false);
+                    getContext().getSharedPreferences(BackupSource.PREF,0).edit().putBoolean("auto",false).apply();
+                    archive.filterMonth="";
+                    panel.work(()->{vault.remove(key);return "حذف شد";});
+                  }).setNegativeButton("لغو",null).create());
+            }else{archive.filterMonth=i==0?"":items.get(i-1)[0];panel.close();}
+          }).create());
     }
     void refresh(){
         if(dead||running||panel!=null&&panel.visible)return;
-        rows.removeAllViews();
-        if(archive.media!=0)cell(rows,"بازگشت از فیلتر پیوست",v->{archive.media=0;page=0;refresh();});
-        if(!archive.folder.isEmpty())cell(rows,"پوشه • "+archive.folder+" • نمایش همه",v->{archive.folder="";page=0;refresh();});
-        if(!channel.isEmpty())cell(rows,"نمایهٔ کانال",v->profile());
-        if(page>0)cell(rows,"صفحهٔ قبل",v->{page--;refresh();});
-        List<String[]> data=archive.list(channel,query,page*100);
-        for(String[] r:data){
-            if(archive.media==0&&channel.isEmpty()&&!Archive.normalize(query).matches("(?s).*[\\p{L}\\p{N}].*")){
-                TextSettingsCell item=cell(rows,r[1],v->showChannel(r));
-                item.setTextAndValue(r[1],r[3],true);
-                item.setOnLongClickListener(v->{folder(r);return true;});
-            }else{
-                TextBlockCell text=new TextBlockCell(rows.getContext());
-                text.setText(r[0]+"\n"+r[1]+(r[2].isEmpty()?"":"\n"+r[2]+(r[3].isEmpty()?" • موجود نیست":"")),true);
-                if(!r[3].isEmpty())text.setOnClickListener(v->open(r[3]));
-                rows.addView(text);
-            }
+        boolean filtered=archive.media!=0||!archive.folder.isEmpty()||!archive.filterMonth.isEmpty();
+        if(channel.isEmpty()){
+            actionBar.setSubtitle(filtered?"فیلتر فعال • بازگشت برای حذف":vault.seeded()?"آرشیو آفلاین  ·  دی ۱۴۰۵ ناقص":"آرشیو آفلاین");
         }
-        if(data.size()==100)cell(rows,"صفحهٔ بعد",v->{page++;refresh();});
-        ((ScrollView)rows.getParent()).scrollTo(0,0);
+        feed=new ChannelFeed(this);
+        list.setStackFromBottom(!channel.isEmpty());
+        list.setAdapter(feed);
+        list.setOnItemClickListener((p,v,pos,id)->feed.click(pos));
+        list.setOnItemLongClickListener((p,v,pos,id)->feed.hold(pos));
+        if(!channel.isEmpty())list.setSelection(Math.max(0,feed.getCount()-1));
     }
     void open(String blob){
         Context c=getContext();
@@ -228,11 +221,12 @@ public class OfflineArchiveFragment extends BaseFragment {
         }catch(RuntimeException e){Toast.makeText(c,"فایل باز نشد",Toast.LENGTH_SHORT).show();}
     }
     public void onActivityResultFragment(int request,int result,Intent data){
+        if(request==8273&&result!=Activity.RESULT_OK&&panel!=null){panel.note="اگر Drive پوشه ارائه نمی‌کند، فایل ZIP را انتخاب کنید";panel.summary();}
         if((request==8271||request==8273)&&result==Activity.RESULT_OK&&data!=null&&panel!=null)panel.received(request,data);
     }
     public void onFragmentDestroy(){
         dead=true;
-        if(archive!=null){archive.paused=true;worker.execute(sql::close);}
+        if(archive!=null){archive.paused=true;worker.execute(vault::close);}
         worker.shutdown();
         super.onFragmentDestroy();
     }

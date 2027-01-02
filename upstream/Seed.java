@@ -11,7 +11,7 @@ class Seed {
   for(JsonElement e:b.getAsJsonObject("manifest").getAsJsonArray("months")){
     JsonObject m=e.getAsJsonObject();
     String name=Archive.field(m,"file_name"),sha=Archive.field(m,"sha256");
-    File file=new File("../manager",name);if(!Archive.hash(file).equals(sha))throw new IOException();
+    File file=new File(name);if(!Archive.hash(file).equals(sha))throw new IOException();
     try(var in=new FileInputStream(file)){a.load(name,in);}
     JsonObject part=new JsonObject();solar.add(sha,part);
     for(String[] r:db.rows("SELECT substr(stamp,1,7),channel,count(*) FROM messages WHERE month=? GROUP BY 1,2",Archive.field(m,"month"))){

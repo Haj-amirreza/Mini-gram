@@ -14,3 +14,12 @@ manifest.json
 *.p12
 
 /tg/
+
+# Private offline packaging inputs
+backup.json
+catalog.json
+mini-source.json
+profiles.json
+first.gz
+photos/
+avatars/
